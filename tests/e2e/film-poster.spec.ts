@@ -202,12 +202,16 @@ test("retrying a failed caption download leaves playback running and captions of
   const before = await snapshot();
 
   const retry = section.getByRole("button", { name: /Hent igen/ });
-  await retry.click();
+  await retry.focus();
+  await page.keyboard.press("Enter");
+  await expect(toggle).toBeFocused();
   await expect.poll(() => captionRequests.length).toBe(2);
   await expect(toggle).toHaveText(/\bFejl\b/);
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
-  await retry.click();
+  await retry.focus();
+  await page.keyboard.press("Enter");
+  await expect(toggle).toBeFocused();
   await expect.poll(snapshot).toMatchObject({
     source: before.source, paused: false, muted: false, mediaEvents: before.mediaEvents,
     error: undefined, ready: 2, mode: "disabled", active: 0,
