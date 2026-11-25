@@ -132,6 +132,108 @@ test("the Christmas decoration stays on the home entry route", async ({ page }) 
   await expect(page.locator("html")).toHaveAttribute("data-season", "christmas");
 });
 
+test("narrow landscape covers keep the Christmas heart clear of the motion control", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.clock.setFixedTime(new Date(christmas));
+  const toggle = page.locator(".cover-motion-toggle");
+  const video = page.locator("#cover-film");
+  const cover = page.locator(".hero-copy");
+
+  const clearance = () => cover.evaluate((node) => {
+    const mark = getComputedStyle(node, "::before");
+    const masthead = document.querySelector(".header-inner")!;
+    const mastheadContent = getComputedStyle(masthead, "::before").content;
+    if (mark.content !== '""') return { content: mark.content, mastheadContent };
+
+    const secondLine = document.createRange();
+    secondLine.selectNodeContents(node.querySelector("h1 span")!);
+    const lead = node.querySelector(".hero-lead")!.getBoundingClientRect();
+    const control = document.querySelector(".cover-motion-toggle")!.getBoundingClientRect();
+    const box = node.getBoundingClientRect();
+    const halfSize = parseFloat(mark.width) / 2;
+    const matrix = new DOMMatrixReadOnly(mark.transform);
+    const halfWidth = halfSize * (Math.abs(matrix.a) + Math.abs(matrix.c));
+    const halfHeight = halfSize * (Math.abs(matrix.b) + Math.abs(matrix.d));
+    const centerX = box.right - parseFloat(mark.insetInlineEnd) - halfSize;
+    const centerY = box.top + parseFloat(mark.insetBlockStart) + halfSize;
+    return {
+      content: mark.content,
+      mastheadContent,
+      besideHeadline: centerX - halfWidth - secondLine.getBoundingClientRect().right,
+      belowControl: centerY - halfHeight - control.bottom,
+      aboveLead: lead.top - (centerY + halfHeight),
+      pointerEvents: mark.pointerEvents,
+    };
+  });
+
+  for (const [width, height] of [[320, 210], [400, 260], [447, 298], [448, 298]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await page.evaluate(() => document.fonts.ready);
+    await expect(toggle).toBeVisible();
+    if (await video.evaluate((node: HTMLVideoElement) => node.paused)) await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-label", "Sæt baggrundsfilmen på pause");
+
+    const playing = await clearance();
+    if (width < 448) {
+      expect(playing).toMatchObject({ content: '""', mastheadContent: "none", pointerEvents: "none" });
+      expect(playing.besideHeadline).toBeGreaterThanOrEqual(4);
+      expect(playing.belowControl).toBeGreaterThanOrEqual(8);
+      expect(playing.aboveLead).toBeGreaterThanOrEqual(0);
+    } else {
+      expect(playing).toEqual({ content: "none", mastheadContent: '""' });
+    }
+
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-label", "Afspil baggrundsfilmen");
+    await expect(video).toHaveJSProperty("paused", true);
+    expect(await clearance()).toEqual(playing);
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-label", "Sæt baggrundsfilmen på pause");
+    await expect(video).toHaveJSProperty("paused", false);
+
+    await expect(page.locator(".header-login")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  }
+});
+
+test("the closing repeats the paper weave clear of the signup action", async ({ page }) => {
+  const closing = page.locator(".closing");
+  const mark = () => closing.evaluate((node) => {
+    const ornament = getComputedStyle(node, "::before");
+    const inner = node.querySelector(".closing-inner")!;
+    return {
+      content: ornament.content,
+      height: parseFloat(ornament.height),
+      clearance: parseFloat(getComputedStyle(inner).paddingBlockStart),
+      animation: ornament.animationName,
+      events: ornament.pointerEvents,
+    };
+  });
+
+  await page.clock.setFixedTime(new Date(afterChristmas));
+  await page.goto("/");
+  expect((await mark()).content).toBe("none");
+
+  await page.clock.setFixedTime(new Date(christmas));
+  await page.goto("/");
+  const seasonal = await mark();
+  expect(seasonal.content).toBe('""');
+  expect(seasonal.height + 8).toBeLessThanOrEqual(seasonal.clearance);
+  expect(seasonal.animation).toBe("none");
+  expect(seasonal.events).toBe("none");
+
+  const action = closing.getByRole("link", { name: "Få besked om adgang" });
+  await action.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByLabel("Din e-mail", { exact: true })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(action).toBeFocused();
+
+  await page.emulateMedia({ forcedColors: "active", reducedMotion: "reduce" });
+  expect((await mark()).content).toBe("none");
+});
+
 test("short covers show the Christmas heart without obstructing navigation", async ({ page }) => {
   const masthead = page.locator(".header-inner");
   const heroCopy = page.locator(".hero-copy");
