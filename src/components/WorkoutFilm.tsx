@@ -36,7 +36,8 @@ export default function WorkoutFilm({
 }) {
   const player = useRef<HTMLVideoElement>(null);
   const playLink = useRef<HTMLAnchorElement>(null);
-  const restoreRetryFocus = useRef(false);
+  const credits = useRef<HTMLDivElement>(null);
+  const lostPlaybackFocus = useRef<Element | null>(null);
   const practice = useRef<HTMLDetailsElement>(null);
   const captionTrack = useRef<HTMLTrackElement>(null);
   const captionToggle = useRef<HTMLButtonElement>(null);
@@ -106,17 +107,23 @@ export default function WorkoutFilm({
 
   function showPlaybackError(video: HTMLVideoElement) {
     if (!video.error) return;
-    restoreRetryFocus.current = document.activeElement === video;
+    const active = document.activeElement;
+    if (active === video || credits.current?.contains(active)) {
+      lostPlaybackFocus.current = active;
+    }
     setState("error");
   }
 
   useLayoutEffect(() => {
-    if (state !== "error" || !restoreRetryFocus.current) return;
-    restoreRetryFocus.current = false;
-    // Hiding the player can leave it focused or clear focus to the document.
+    if (state !== "error") return;
+    const previous = lostPlaybackFocus.current;
+    lostPlaybackFocus.current = null;
+    if (!previous) return;
+    // A hidden video can retain focus. Removed actions leave it on the body.
+    // Preserve any new focus the visitor reached outside these controls.
     const active = document.activeElement;
-    if (active === player.current || active === document.body)
-      playLink.current?.focus({ preventScroll: true });
+    if (active === previous || active === document.body)
+      playLink.current?.focus();
   }, [state]);
 
   function play() {
@@ -293,7 +300,7 @@ export default function WorkoutFilm({
             />
           </video>
         </div>
-        <div className="cinema-credits">
+        <div ref={credits} className="cinema-credits">
           <span id="onsite-film-info">
             {durationSeconds} sek. <i>·</i> Dansk AI-stemme
             {state !== "player" && (

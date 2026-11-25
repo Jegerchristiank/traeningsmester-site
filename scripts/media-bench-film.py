@@ -273,7 +273,7 @@ class Film:
             self.history_context = portrait_context(self.w, "Næste træning.")
             self.history_detail = self.portrait_history_camera()
         else:
-            self.history_detail = self.detail_camera(HISTORY_FOCUS, 0.45, 2.94)
+            self.history_detail = self.wide_history_camera()
         program_camera = self.detail_camera(PROGRAM_FOCUS, 0.43 if mobile else 0.47, 1.93)
         program = self.phone_take("program", program_camera)
         self.program_take = reserve_context(program, self.set_context) if mobile else self.wide_note(program)
@@ -302,6 +302,14 @@ class Film:
         bottom = 0.82 * self.h - self.history_context.shape[0] - 32
         scale = min((self.w - 64) / (right - left), (bottom - top) / (high[1] - low[1]))
         return cover.camera(scale, ((left + right) / 2, low[1]), (self.w / 2, top))
+
+    def wide_history_camera(self):
+        low, high = HISTORY_FOCUS.min(axis=0), HISTORY_FOCUS.max(axis=0)
+        # Fit both dates and set counts above the native caption line (82%)
+        # with room for the browser's controls at the bottom of the frame.
+        top, bottom = 0.10 * self.h, 0.75 * self.h
+        scale = min(2.94, (bottom - top) / (high[1] - low[1]))
+        return cover.camera(scale, ((low[0] + high[0]) / 2, low[1]), (0.61 * self.w, top))
 
     def phot(self, name, sec):
         im = source(name, sec)

@@ -71,13 +71,22 @@ test("finish captures pending edits and preserves the actual order for the next 
   assert.equal(finished.phase, "finished");
   assert.equal(finished.restUntil, null);
   assert.deepEqual(finished.history[0].sets, [
-    { number: 1, weight: 60, reps: 8 },
-    { number: 2, weight: 62.5, reps: 7 },
+    { number: 1, setNumber: 3, weight: 60, reps: 8 },
+    { number: 2, setNumber: 1, weight: 62.5, reps: 7 },
   ]);
   assert.equal(updateBenchSession(finished, { type: "finish" }, started + 21_000), null);
   const next = step(readBenchSnapshot(JSON.stringify(finished), started + 60_000), { type: "nextWorkout" });
   assert.deepEqual(next.history, finished.history);
   assert.ok(next.rows.every((row) => !row.saved && row.weight === "60" && row.reps === "8"));
+});
+
+test("history remains readable when older sets have no source row number", () => {
+  const snapshot = createBenchSession();
+  snapshot.history.unshift({
+    completedAt: started,
+    sets: [{ number: 1, weight: 63, reps: 6 }],
+  });
+  assert.deepEqual(readBenchSnapshot(JSON.stringify(snapshot), started), snapshot);
 });
 
 test("a broken session storage record yields a fresh example", () => {

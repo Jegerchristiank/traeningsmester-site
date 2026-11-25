@@ -103,22 +103,23 @@ const extra = `.heading{display:none}.exercise{border-top:0;padding-top:0}.activ
     if (state === "history")
       Object.assign(geometry, await p.evaluate(() => {
         const box = ({ x, y, width, height }) => ({ x, y, w: width, h: height });
-        const wideFocus = [".sheet-header h2", ".sheet-content h3", ".history-day-head b", ".history-row strong"];
-        const historyText = [
-          ".work-title", ".prev span", ".prev b", ".sheet-header h2",
-          ".sheet-content h3", ".sheet-caption", ".history-day-head b",
+        const sheetText = [
+          ".sheet-header h2", ".sheet-content h3", ".sheet-caption", ".history-day-head b",
           ".history-day-head p", ".history-row small", ".history-row strong",
         ];
-        return {
-          historyFocus: wideFocus.map((selector) => box(document.querySelector(selector).getBoundingClientRect())),
-          historyPortraitSheet: box(document.querySelector(".sheet").getBoundingClientRect()),
-          historyPortraitFocus: Array.from(document.querySelectorAll(historyText.join(", ")), (element) => {
-            // The date headings and the previous-set label can fill their container.
-            // Fit their painted text, including the last character of each value.
+        // Fit the painted text, including both dates and their set counts.
+        const textBounds = (selectors) => Array.from(
+          document.querySelectorAll(selectors.join(", ")),
+          (element) => {
             const range = document.createRange();
             range.selectNodeContents(element);
             return { text: element.textContent.trim(), ...box(range.getBoundingClientRect()) };
-          }),
+          },
+        );
+        return {
+          historyFocus: textBounds(sheetText),
+          historyPortraitSheet: box(document.querySelector(".sheet").getBoundingClientRect()),
+          historyPortraitFocus: textBounds([".work-title", ".prev span", ".prev b", ...sheetText]),
         };
       }));
   }

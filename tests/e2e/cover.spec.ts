@@ -72,7 +72,7 @@ async function expectPlayingWorkoutFilm(page: Page, mobile: boolean) {
     state: el.readyState,
     mode: el.track.mode,
     cues: el.track.cues?.length,
-    firstLine: (el.track.activeCues?.[0] as VTTCue | undefined)?.text,
+    firstLine: (el.track.cues?.[0] as VTTCue | undefined)?.text,
   }))).toEqual({
     state: 2,
     mode: "showing",
@@ -398,6 +398,59 @@ test("a delayed workout film error leaves focus where the visitor moved it", asy
   await expect(section.getByRole("link", { name: "Prøv at afspille igen" })).toBeVisible();
   await expect(summary).toBeFocused();
 });
+
+for (const entry of ["poster", "hero"] as const) {
+  test(`a delayed film error from the ${entry} moves disappearing caption focus to retry`, async ({
+    page,
+    baseURL,
+    browserName,
+    isMobile,
+  }, info) => {
+    await isolateWorkoutFilm(page, baseURL!);
+    let fail!: () => void;
+    const pending = new Promise<void>((resolve) => { fail = resolve; });
+    let firstRequest = true;
+    await page.route(workoutMovie, async (route) => {
+      if (!firstRequest) return route.continue();
+      firstRequest = false;
+      await pending;
+      await route.fulfill({ status: 503 });
+    });
+    const section = page.locator("#traeningsforloeb");
+    const trigger = entry === "poster"
+      ? section.getByRole("link", { name: "Afspil filmen", exact: true })
+      : page.getByRole("link", { name: /^Se bænkpresfilmen/ });
+    const captions = section.getByRole("button", { name: "Danske undertekster", exact: true });
+    const nextKey = browserName === "webkit" && !isMobile ? "Alt+Tab" : "Tab";
+    try {
+      await page.goto(entry === "poster" ? "/#traeningsforloeb" : "/");
+      await trigger.press("Enter");
+      await expect.poll(() => firstRequest).toBe(false);
+      for (let i = 0; i < 12 && !(await captions.evaluate((el) => el === document.activeElement)); i++) {
+        await page.keyboard.press(nextKey);
+      }
+      await expect(captions).toBeFocused();
+    } finally {
+      fail();
+    }
+
+    const retry = section.getByRole("link", { name: "Prøv at afspille igen", exact: true });
+    await expect(retry).toBeVisible();
+    await page.screenshot({ path: info.outputPath("film-error-focus.png") });
+    await expect(retry).toBeFocused();
+    await expect(retry).toBeInViewport();
+    await page.keyboard.press("Enter");
+    await expect.poll(() => section.locator("video").evaluate((video: HTMLVideoElement) => ({
+      resumed: !video.paused && video.currentTime > 0,
+      error: video.error?.code,
+      format: video.currentSrc.split("/").pop(),
+    }))).toEqual({
+      resumed: true,
+      error: undefined,
+      format: `baenkpres-${isMobile ? "hoej" : "bred"}.mp4`,
+    });
+  });
+}
 
 test("after a hero film error the next key reaches retry", async ({
   page,

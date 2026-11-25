@@ -1,11 +1,3 @@
-:root[data-season="christmas"] .edition-home :is(.closing, .story-footer) {
-  background-color: #1b2d23;
-}
-
-:root[data-season="christmas"] .edition-home .closing {
-  box-shadow: inset 0 1px #a28563;
-}
-
 @media (forced-colors: none) {
   :root[data-season="christmas"] .edition-home {
     --season-paper: #f6e5c8;
@@ -40,6 +32,28 @@
     clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%);
   }
 
+  :root[data-season="christmas"] .edition-home :is(.closing, .story-footer) {
+    background-color: #1b2d23;
+  }
+
+  :root[data-season="christmas"] .edition-home .closing {
+    position: relative;
+    box-shadow: inset 0 1px #a28563;
+  }
+
+  /* Repeat the weave in the closing margin without taking space from the action. */
+  :root[data-season="christmas"] .edition-home .closing::before {
+    content: "";
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: var(--page-inset);
+    width: 38px;
+    height: 15px;
+    pointer-events: none;
+    background: var(--season-weave) left top / 19px 15px;
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 70%, 0 100%);
+  }
+
   @supports (clip-path: path("M 0 0 Z")) {
     /* Two paper lobes, woven strips and the hanging loop share one cut outline. */
     :root[data-season="christmas"] .edition-home :is(.hero-copy, .header-inner)::before {
@@ -56,7 +70,7 @@
       transform: rotate(-45deg) scale(var(--season-heart-scale, 1));
     }
 
-    @media (height > 550px), (width < 28rem) and (aspect-ratio < 3/2) {
+    @media (height > 550px), (width < 28rem) {
       :root[data-season="christmas"] .edition-home .hero-copy {
         position: relative;
       }
@@ -74,6 +88,15 @@
         --season-heart-scale: 0.58;
         inset-inline-start: -7px;
         inset-block-end: calc(100% + 4px);
+      }
+    }
+
+    @media (height <= 550px) and (width < 28rem) and (aspect-ratio >= 3/2) {
+      /* The margin beside the second headline line clears the motion control. */
+      :root[data-season="christmas"] .edition-home .hero-copy::before {
+        --season-heart-scale: 0.46;
+        inset-inline: auto -1rem;
+        inset-block: 2.375rem auto;
       }
     }
 

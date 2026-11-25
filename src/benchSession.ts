@@ -9,7 +9,11 @@ export type BenchRow = {
 };
 export type BenchHistory = {
   completedAt: number | null;
-  sets: (BenchValues & { number: number })[];
+  sets: (BenchValues & {
+    number: number;
+    // Older snapshots only recorded the position in the saved sequence.
+    setNumber?: number;
+  })[];
 };
 export type BenchSession = {
   phase: "workout" | "finished";
@@ -114,13 +118,21 @@ export function updateBenchSession(
       row.saved ? { ...row, saved: draftValues(row) } : row,
     );
     const sets = rows
-      .flatMap((row) =>
+      .flatMap((row, index) =>
         row.saved && row.registrationOrder !== null
-          ? [{ order: row.registrationOrder, values: row.saved }]
+          ? [{
+              order: row.registrationOrder,
+              setNumber: index + 1,
+              values: row.saved,
+            }]
           : [],
       )
       .sort((a, b) => a.order - b.order)
-      .map(({ values }, index) => ({ number: index + 1, ...values }));
+      .map(({ setNumber, values }, index) => ({
+        number: index + 1,
+        setNumber,
+        ...values,
+      }));
     return {
       ...session,
       phase: "finished",
@@ -179,6 +191,11 @@ function validValues(value: unknown): value is BenchValues {
   );
 }
 
+function validSetNumber(value: unknown): boolean {
+  return typeof value === "number" && Number.isInteger(value) &&
+    value >= 1 && value <= 3;
+}
+
 function validSession(value: unknown): value is BenchSession {
   if (
     !isRecord(value) ||
@@ -212,9 +229,8 @@ function validSession(value: unknown): value is BenchSession {
         entry.sets.every(
           (set) =>
             isRecord(set) &&
-            Number.isInteger(set.number) &&
-            Number(set.number) >= 1 &&
-            Number(set.number) <= 3 &&
+            validSetNumber(set.number) &&
+            (set.setNumber === undefined || validSetNumber(set.setNumber)) &&
             validValues(set),
         ),
     );
