@@ -1,6 +1,6 @@
 # Lyd til bænkpresfilmen
 
-`speak.da.flac` rummer de otte danske replikker fra første frame til sidste frame. Den tabsfri monofil er 40 sekunder lang, 48 kHz og 24 bit. Manus med de otte visningstider ligger i [filmens danske undertekster](../../../../../public/product/film/baenkpres-da.vtt).
+`speak.da.flac` er den tabsfri monokilde til de otte danske replikker ved 48 kHz og 24 bit. Dens 40-sekunders tidslinje er fælles med [replikankrene](dialogue-source.da.vtt). Klippeplanen flytter hver replik og dens undertekst samlet til 35-sekundersfilmen. Replikkerne beholder deres oprindelige varighed. Visningsteksten i `render.py` gengiver talte vægte med danske cifre og placerer appscenernes cues under de viste værdier.
 
 ## Genbyg musik, effekter og mix
 
@@ -10,11 +10,11 @@ Kør fra repositoryets rod i et Python-miljø med NumPy, SciPy, SoundFile og pyl
 python -B marketing/launch/source/bench-film/audio/render.py output/bench-film/audio
 ```
 
-`music.wav` og `foley.wav` er de separate spor med kontrabas og håndlyde. I `music-ducked.wav` sænkes bassen med op til 3,8 dB gennem hver hel replik. `mix.wav` er stereomasteren. `mix.m4a` er 192 kbit/s AAC til begge filmformater. Alle lydkilder ligger i projektet, så mixet kan genbygges offline.
+`voice.wav`, `music.wav` og `foley.wav` er de klippede enkeltspor. I `music-ducked.wav` sænkes bassen med op til 3,8 dB gennem hver hel replik. `mix.wav` er stereomasteren. `mix.m4a` er 192 kbit/s AAC til begge filmformater. Samme kørsel skriver `baenkpres-da.vtt`. Alle lydkilder ligger i projektet, så mixet og underteksterne kan genbygges offline.
 
 En plukket kontrabas følger løftet. I pausen tager et kort buestrøg over. Da sættet dukker op i historikken, vender den plukkede figur tilbage. Tonernes tid og styrke kan redigeres i `music/notes.py`. [Instrument, optagelser og licens](music/README.md).
 
-Det første kridtklap rammer håndkontakten ved 6,750 sekunder. De to blødere anslag ved 21,917 og 25,083 sekunder bruger hver sit udsnit af rigtige hænder. Gemningen og historikken er stille. Redigér håndlydenes placering i `foley/cues.json` og deres fælles niveau i `render.py`. [Billedtider, lydkilder og tilladelser](foley/README.md).
+Det første kridtklap rammer håndkontakten ved 5,583 sekunder. De to blødere anslag ved 20,000 og 22,333 sekunder bruger hver sit udsnit af rigtige hænder. Gemningen og historikken er stille. Redigér håndlydenes kildetid i `foley/cues.json` og deres fælles niveau i `render.py`. [Billedtider, lydkilder og tilladelser](foley/README.md).
 
 ## Stemme og oprindelse
 

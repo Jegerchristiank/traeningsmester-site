@@ -3,7 +3,10 @@ import AccessForm, { focusAccessForm } from "./components/AccessForm";
 import AnalyticsConsent from "./components/AnalyticsConsent";
 import SiteBrand from "./components/SiteBrand";
 import WorkoutStory from "./components/WorkoutStory";
-import WorkoutFilm, { type FilmControl } from "./components/WorkoutFilm";
+import WorkoutFilm, {
+  type FilmControl,
+  workoutFilmDurationLabel,
+} from "./components/WorkoutFilm";
 import TrainingInformation from "./components/TrainingInformation";
 import CoverMotion from "./components/CoverMotion";
 import { recordMarketingVisit } from "./marketingAnalytics";
@@ -94,6 +97,98 @@ function SiteNavigation() {
   );
 }
 
+const practiceAnchor = "#dit-saet";
+
+function focusPractice(desk: HTMLElement | null) {
+  desk
+    ?.querySelector<HTMLElement>("h3[tabindex='-1']")
+    ?.focus({ preventScroll: true });
+}
+
+function FilmTransition() {
+  const shortcut = useRef<HTMLAnchorElement>(null);
+  const sourceHash = useRef<string | null>(null);
+
+  useEffect(() => {
+    function followHistory(event: HashChangeEvent) {
+      const link = shortcut.current;
+      const source = sourceHash.current;
+      if (!link || source === null) return;
+
+      const previous = new URL(event.oldURL).hash;
+      const next = new URL(event.newURL).hash;
+      const desk = document.getElementById(practiceAnchor.slice(1));
+      const active = document.activeElement;
+      if (
+        previous === practiceAnchor &&
+        next === source &&
+        desk?.contains(active)
+      ) {
+        link.focus({ preventScroll: true });
+      } else if (
+        previous === source &&
+        next === practiceAnchor &&
+        (active === link || active === document.body)
+      ) {
+        requestAnimationFrame(() => {
+          if (window.location.hash === practiceAnchor) focusPractice(desk);
+        });
+      }
+    }
+
+    window.addEventListener("hashchange", followHistory);
+    return () => window.removeEventListener("hashchange", followHistory);
+  }, []);
+
+  return (
+    <section
+      className="film-transition"
+      aria-labelledby="film-transition-title"
+    >
+      <h2 id="film-transition-title">Bænkpres i filmen</h2>
+      <dl className="film-transition-log">
+        <div>
+          <dt>Sidste gang</dt>
+          <dd>60 kg × 8</dd>
+        </div>
+        <div>
+          <dt>Dagens sæt</dt>
+          <dd>62,5 kg × 8</dd>
+        </div>
+      </dl>
+      <a
+        ref={shortcut}
+        className="film-transition-link"
+        href={practiceAnchor}
+        onClick={(event) => {
+          if (
+            event.button ||
+            event.altKey ||
+            event.ctrlKey ||
+            event.metaKey ||
+            event.shiftKey
+          )
+            return;
+          const desk = document.getElementById(practiceAnchor.slice(1));
+          // A visitor can close the details and follow the same fragment again.
+          const disclosure = desk?.closest("details");
+          if (disclosure) disclosure.open = true;
+          if (window.location.hash === practiceAnchor) {
+            requestAnimationFrame(() => {
+              if (window.location.hash === practiceAnchor) focusPractice(desk);
+            });
+          } else {
+            sourceHash.current = window.location.hash;
+          }
+        }}
+      >
+        <span>Prøv sættet selv</span>
+        <span aria-hidden="true">↓</span>
+      </a>
+    </section>
+  );
+}
+
 export default function MarketingHome() {
   const topMarker = useRef<HTMLSpanElement>(null);
   const film = useRef<FilmControl>(null);
@@ -162,13 +257,14 @@ export default function MarketingHome() {
                 <span className="cinema-play-shape" />
               </span>
               <span className="bench-link-text">
-                <strong>Se bænkpres i appen</strong>
-                <span>0:40 · Film med dansk tale</span>
+                <strong>Se bænkpresfilmen</strong>
+                <span>{workoutFilmDurationLabel} · Dansk tale og undertekster</span>
               </span>
             </a>
           </div>
           <CoverMotion />
         </section>
+        <FilmTransition />
         <WorkoutFilm
           control={film}
           accessLink={<AccessLink className="cinema-access" />}

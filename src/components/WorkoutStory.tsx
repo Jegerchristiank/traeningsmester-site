@@ -202,9 +202,12 @@ export default function WorkoutStory({
             className="bench-history-anchor"
             aria-hidden="true"
           />
+          <p id="bench-entry-context" className="bench-entry-context">
+            Bænkpres med stang · Eksempeltræning
+          </p>
           <div className="bench-interactive">
             <header className="bench-toolbar">
-              <h3 ref={heading} tabIndex={-1}>
+              <h3 ref={heading} tabIndex={-1} aria-describedby="bench-entry-context">
                 {finished ? "Træning afsluttet." : "Arbejdssæt"}
               </h3>
               {!finished && (

@@ -1,6 +1,7 @@
 import "./site.css";
 import { lazy, StrictMode, Suspense } from "react";
 import { createRoot, hydrateRoot } from "react-dom/client";
+import { applyChristmasTheme } from "./christmasTheme";
 
 const Account = lazy(() => import("./Account"));
 const AiAssistants = lazy(() => import("./AiAssistants"));
@@ -70,6 +71,7 @@ const page = (
 );
 
 const path = window.location.pathname.replace(/\/$/, "") || "/";
+applyChristmasTheme();
 if (rootElement.dataset.page === path && rootElement.hasChildNodes()) {
   hydrateRoot(rootElement, page);
 } else {

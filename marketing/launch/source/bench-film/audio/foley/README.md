@@ -6,14 +6,14 @@ Håndlydene er efterlagt med optagelser af klap og hud mod hud. De tre Pexels-kl
 
 Framenumrene tæller fra nul ved 24 billeder i sekundet. Den tydeligste transient i hvert anslag falder på den valgte kontaktframe. Bevægelsesuskarpheden giver en visuel usikkerhed på cirka ét billede.
 
-| Frame | Tid | Det, man ser og hører |
-| --- | --- | --- |
-| 162 | 6,750 s | Håndfladerne mødes. Ét kort, tørt klap. |
-| 166 | 6,917 s | Et svagt strøg følger klappet, mens hænderne bevæger sig fra hinanden. |
-| 526 | 21,917 s | En blød kontakt mellem håndfladerne. |
-| 559 | 23,292 s | Hænderne glider fra hinanden. |
-| 602 | 25,083 s | Anden håndkontakt i pausen, med et mørkere anslag. |
-| 644 | 26,833 s | Sidste korte friktion, mens fingrene slipper. |
+| Kildeframe | Filmframe | Tid i film | Det, man ser og hører |
+| --- | --- | --- | --- |
+| 162 | 134 | 5,583 s | Håndfladerne mødes. Ét kort, tørt klap. |
+| 166 | 138 | 5,750 s | Et svagt strøg følger klappet, mens hænderne bevæger sig fra hinanden. |
+| 526 | 480 | 20,000 s | En blød kontakt mellem håndfladerne. |
+| 559 | 511 | 21,292 s | Hænderne glider fra hinanden. |
+| 602 | 536 | 22,333 s | Anden håndkontakt i pausen, med et mørkere anslag. |
+| 644 | 560 | 23,333 s | Sidste korte friktion, mens fingrene slipper. |
 
 ## Optagelser
 
@@ -31,4 +31,4 @@ python marketing/launch/source/bench-film/audio/foley/build-foley.py \
   --output output/bench-film/audio/foley-v3.wav
 ```
 
-Det separate spor varer 40 sekunder ved 48 kHz, stereo og 24 bit. Det kraftigste anslag er −20 dBFS før mix. Ved siden af WAV-filen skrives en JSON-fil med de enkelte lydes samplepositioner. Filmens mixer bruger samme `render_foley()` og indstiller det samlede niveau i [render.py](../render.py).
+Kommandoen gengiver de oprindelige 40 sekunder ved 48 kHz, stereo og 24 bit. Det kraftigste anslag er −20 dBFS før mix. Ved siden af WAV-filen skrives en JSON-fil med de enkelte lydes samplepositioner. [Filmens mixer](../render.py) flytter anslagene til filmframen ud fra klippeplanen og indstiller deres samlede niveau.

@@ -1,6 +1,8 @@
 import {
+  useCallback,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -9,7 +11,10 @@ import {
 import "../workout-film.css";
 
 const asset = "/product/film/";
+const captionsSource = asset + "baenkpres-da.vtt";
 const portraitQuery = "(max-aspect-ratio: 4/5)";
+const durationSeconds = 35;
+export const workoutFilmDurationLabel = `0:${durationSeconds}`;
 const demoAnchors = new Set([
   "#baenkpres-log",
   "#dit-program",
@@ -30,10 +35,89 @@ export default function WorkoutFilm({
   accessLink: ReactNode;
 }) {
   const player = useRef<HTMLVideoElement>(null);
+  const playLink = useRef<HTMLAnchorElement>(null);
+  const restoreRetryFocus = useRef(false);
   const practice = useRef<HTMLDetailsElement>(null);
+  const captionTrack = useRef<HTMLTrackElement>(null);
+  const captionToggle = useRef<HTMLButtonElement>(null);
+  const captionsWanted = useRef(true);
   const [state, setState] = useState<"poster" | "player" | "error">("poster");
   const [ended, setEnded] = useState(false);
   const [format, setFormat] = useState<"bred" | "hoej">("bred");
+  const [captionsEnabled, setCaptionsEnabled] = useState(true);
+  const [captionStatus, setCaptionStatus] = useState<"loading" | "ready" | "error">(
+    "loading",
+  );
+  const [captionRetry, setCaptionRetry] = useState<number | null>(null);
+
+  const syncCaptionResult = useCallback((element: HTMLTrackElement) => {
+    if (element !== captionTrack.current) return;
+    const { track, readyState } = element;
+    if (
+      readyState !== HTMLTrackElement.LOADED &&
+      readyState !== HTMLTrackElement.ERROR
+    )
+      return;
+    if (track.mode === "hidden") track.mode = "disabled";
+    setCaptionStatus(readyState === HTMLTrackElement.LOADED ? "ready" : "error");
+  }, []);
+
+  const bindCaptionTrack = useCallback(
+    (element: HTMLTrackElement | null) => {
+      captionTrack.current = element;
+      if (!element) return;
+      const onResult = () => syncCaptionResult(element);
+      // Listen on the track itself, including for non-bubbling load failures.
+      element.addEventListener("load", onResult);
+      element.addEventListener("error", onResult);
+      // An opted-out track can download in hidden mode without drawing any cues.
+      if (captionRetry !== null)
+        element.track.mode = captionsWanted.current ? "showing" : "hidden";
+      onResult();
+      return () => {
+        element.removeEventListener("load", onResult);
+        element.removeEventListener("error", onResult);
+        if (captionTrack.current === element) captionTrack.current = null;
+      };
+    },
+    [captionRetry, syncCaptionResult],
+  );
+
+  function retryCaptions() {
+    setCaptionStatus("loading");
+    setCaptionRetry((attempt) => (attempt ?? 0) + 1);
+  }
+
+  function toggleCaptions() {
+    const track = captionTrack.current?.track;
+    if (!track) return;
+    const enabled = track.mode !== "showing";
+    captionsWanted.current = enabled;
+    setCaptionsEnabled(enabled);
+    if (enabled && captionStatus === "error") {
+      retryCaptions();
+      return;
+    }
+    if (enabled) track.mode = "showing";
+    else
+      track.mode =
+        captionRetry !== null && captionStatus === "loading" ? "hidden" : "disabled";
+  }
+
+  function showPlaybackError(video: HTMLVideoElement) {
+    if (!video.error) return;
+    restoreRetryFocus.current = document.activeElement === video;
+    setState("error");
+  }
+
+  useLayoutEffect(() => {
+    if (state !== "error" || !restoreRetryFocus.current) return;
+    restoreRetryFocus.current = false;
+    // Hiding the player can leave it focused or clear focus to the document.
+    const active = document.activeElement;
+    if (active === player.current || active === document.body)
+      playLink.current?.focus({ preventScroll: true });
+  }, [state]);
 
   function play() {
     const video = player.current;
@@ -55,8 +139,8 @@ export default function WorkoutFilm({
     setEnded(false);
     setState("player");
     void video.play().catch(() => {
-      if (video.error) setState("error");
       // Browsers that require a second tap display their own accessible controls.
+      showPlaybackError(video);
     });
   }
 
@@ -65,6 +149,15 @@ export default function WorkoutFilm({
   useEffect(() => {
     const video = player.current;
     if (!video) return;
+    const tracks = video.textTracks;
+    const syncCaptions = () => {
+      const track = captionTrack.current?.track;
+      if (!track) return;
+      captionsWanted.current = track.mode === "showing";
+      setCaptionsEnabled(captionsWanted.current);
+    };
+    syncCaptions();
+    tracks.addEventListener("change", syncCaptions);
     let seen = false;
     const observer = new IntersectionObserver(
       ([entry]) => {
@@ -94,17 +187,23 @@ export default function WorkoutFilm({
     document.addEventListener("visibilitychange", onHidden);
     return () => {
       observer.disconnect();
+      tracks.removeEventListener("change", syncCaptions);
       window.removeEventListener("hashchange", followFragment);
       document.removeEventListener("visibilitychange", onHidden);
       video.pause();
     };
   }, []);
 
+  const captionLabel = captionsEnabled
+    ? { loading: "Henter", ready: "Til", error: "Fejl" }[captionStatus]
+    : "Fra";
+
   return (
     <>
       <section
         id="traeningsforloeb"
         className="workout-cinema"
+        data-player={state === "player" || undefined}
         tabIndex={-1}
         aria-labelledby="onsite-film-title"
       >
@@ -135,6 +234,7 @@ export default function WorkoutFilm({
               Hvad løftede <span>jeg sidst?</span>
             </h2>
             <a
+              ref={playLink}
               className="cinema-start"
               href={asset + "baenkpres-bred.mp4"}
               aria-controls="workout-film"
@@ -155,7 +255,7 @@ export default function WorkoutFilm({
               <span className="cinema-play-shape" aria-hidden="true" />
               {state === "error" ? "Prøv at afspille igen" : "Afspil filmen"}
               <span aria-hidden="true" className="cinema-length">
-                0:40
+                {workoutFilmDurationLabel}
               </span>
             </a>
             {state === "error" && (
@@ -172,25 +272,78 @@ export default function WorkoutFilm({
             preload="none"
             hidden={state !== "player"}
             tabIndex={0}
-            aria-label="Bænkpres i Træningsmester, 40 sekunder med dansk tale"
+            aria-label={`Bænkpres i Træningsmester, ${durationSeconds} sekunder med dansk tale`}
             aria-describedby="onsite-film-info"
-            onError={() => setState("error")}
+            onError={(event) => showPlaybackError(event.currentTarget)}
             onEnded={() => setEnded(true)}
             onPlay={() => setEnded(false)}
           >
             <track
+              key={captionRetry ?? "initial"}
+              ref={bindCaptionTrack}
               kind="captions"
               srcLang="da"
               label="Dansk"
-              src={asset + "baenkpres-da.vtt"}
+              src={
+                captionRetry === null
+                  ? captionsSource
+                  : `${captionsSource}?retry=${captionRetry}`
+              }
+              default={captionRetry === null}
             />
           </video>
         </div>
-        <div className="cinema-credits" id="onsite-film-info">
-          <span>
-            40 sek. <i>·</i> Dansk AI-stemme <i>·</i> Danske undertekster
+        <div className="cinema-credits">
+          <span id="onsite-film-info">
+            {durationSeconds} sek. <i>·</i> Dansk AI-stemme
+            {state !== "player" && (
+              <> <i>·</i> Danske undertekster</>
+            )}
           </span>
-          {ended ? accessLink : <span>Træningsmester · Eksempeltræning</span>}
+          {state === "player" && (
+            <div className="cinema-actions">
+              <button
+                ref={captionToggle}
+                type="button"
+                className="cinema-captions"
+                aria-label="Danske undertekster"
+                aria-controls="workout-film"
+                aria-pressed={captionsEnabled}
+                aria-describedby={
+                  captionStatus === "error" ? "film-caption-error" : "film-caption-state"
+                }
+                onClick={toggleCaptions}
+              >
+                Undertekster{" "}
+                <span id="film-caption-state" data-status={captionStatus}>
+                  {captionLabel}
+                </span>
+              </button>
+              {ended && accessLink}
+            </div>
+          )}
+          {!ended && (
+            <span className="cinema-example">Træningsmester · Eksempeltræning</span>
+          )}
+          {state === "player" && captionStatus === "error" && (
+            <div className="cinema-caption-feedback">
+              <p id="film-caption-error" role="alert">
+                Danske undertekster kunne ikke indlæses.
+              </p>
+              <button
+                type="button"
+                className="cinema-captions"
+                aria-label="Hent igen – danske undertekster"
+                onClick={(event) => {
+                  if (document.activeElement === event.currentTarget)
+                    captionToggle.current?.focus({ preventScroll: true });
+                  retryCaptions();
+                }}
+              >
+                Hent igen
+              </button>
+            </div>
+          )}
         </div>
       </section>
       <details

@@ -2,6 +2,12 @@
   background: #141a19;
   color: #fff;
 }
+.workout-cinema[data-player] {
+  /* Let the controls keep their full height when they wrap or show an error. */
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100svh - var(--mast-compact) - 0.5rem);
+}
 .cinema-frame {
   position: relative;
   isolation: isolate;
@@ -112,6 +118,7 @@
 .cinema-frame[data-state="player"] :is(.cinema-intro, .cinema-poster) {
   display: none;
 }
+.cinema-frame[data-state="player"],
 .cinema-frame[data-state="player"]::before {
   min-height: 0;
 }
@@ -126,6 +133,7 @@
   align-items: center;
   gap: 0.6rem 1.5rem;
   flex-wrap: wrap;
+  flex: none;
   min-height: 3.5rem;
   padding: 0.6rem var(--page-inset);
 }
@@ -133,8 +141,49 @@
   font-size: 0.85rem;
   color: #d5dfd9;
 }
-.cinema-credits > span + span {
+.cinema-credits .cinema-example {
   color: #afbab4;
+}
+.cinema-actions,
+.cinema-caption-feedback {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+}
+.cinema-actions .cinema-access {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.cinema-caption-feedback {
+  flex-basis: 100%;
+  color: #f3dfd4;
+  font-size: 0.85rem;
+}
+.cinema-captions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 44px;
+  padding: 0 0.75rem;
+  border: 1px solid #64756e;
+  border-radius: 99px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.cinema-captions span {
+  color: #c5d1cb;
+}
+.cinema-captions[aria-pressed="true"] span[data-status="ready"] {
+  color: #d0efdb;
+  font-weight: 700;
+}
+.cinema-captions:hover {
+  background: #27332e;
 }
 .cinema-credits i {
   padding-inline: 0.22em;
@@ -202,8 +251,16 @@
   .cinema-credits {
     min-height: 3rem;
   }
-  .cinema-credits > span + span {
+  .cinema-credits .cinema-example {
     display: none;
+  }
+  .workout-cinema[data-player] .cinema-credits {
+    gap: 0.25rem 0.5rem;
+    padding-block: 0.4rem;
+  }
+  .cinema-actions {
+    width: 100%;
+    justify-content: space-between;
   }
   .bench-disclosure > summary {
     min-height: 3.75rem;

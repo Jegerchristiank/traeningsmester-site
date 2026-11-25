@@ -72,7 +72,7 @@ def filtered_sample(event, sample_rate):
     return np.frombuffer(result.stdout, dtype="<f4").astype(np.float64)
 
 
-def _render():
+def _render(duration=None, edit_time=None):
     plan = json.loads((ROOT / "cues.json").read_text())
     sr, fps = plan["sample_rate"], plan["picture_fps"]
     for source in plan["sources"]:
@@ -81,13 +81,16 @@ def _render():
         ).hexdigest()
         if actual != source["sample_sha256"]:
             raise ValueError(f"Source sample changed: {source['sample']}")
-    audio = np.zeros((round(plan["duration_seconds"] * sr), 2), np.float64)
+    audio = np.zeros((round((duration or plan["duration_seconds"]) * sr), 2), np.float64)
     rendered = []
     for event in plan["events"]:
         sample = filtered_sample(event, sr)
         sample *= 10 ** (event["peak_dbfs"] / 20) / np.max(np.abs(sample))
         anchor = int(np.argmax(np.abs(sample))) if event["align"] == "peak" else 0
-        target = round(event["frame"] / fps * sr)
+        frame = event["frame"]
+        if edit_time:
+            frame = round(edit_time(frame / fps) * fps)
+        target = round(frame / fps * sr)
         start, end = target - anchor, target - anchor + len(sample)
         audio[start:end] += np.column_stack(
             [sample * event["left"], sample * event["right"]]
@@ -95,7 +98,7 @@ def _render():
         rendered.append(
             {
                 **event,
-                "time_seconds": event["frame"] / fps,
+                "time_seconds": frame / fps,
                 "start_sample": start,
                 "end_sample": end,
                 "peak_sample": start + int(np.argmax(np.abs(sample))),
@@ -113,12 +116,12 @@ def _render():
     return audio, report
 
 
-def render_foley():
-    """Return the final float64 stereo stem: exactly 1,920,000 × 2 at 48 kHz.
+def render_foley(duration, edit_time):
+    """Return the 48 kHz stereo stem with intact hand transients at edited frames.
 
     Purely offline. Does not write files or normalise the stem to mix loudness.
     """
-    return _render()[0]
+    return _render(duration, edit_time)[0]
 
 
 def build(output):

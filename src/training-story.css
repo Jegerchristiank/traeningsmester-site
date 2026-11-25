@@ -350,6 +350,52 @@
   font-size: clamp(0.8rem, 0.88vw, 1rem);
   color: #e1e5de;
 }
+.film-transition {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) auto;
+  align-items: center;
+  gap: clamp(0.75rem, 2.75vw, 3rem);
+  padding: clamp(1.4rem, 4svh, 2.6rem) var(--page-inset);
+  background: var(--tm-paper);
+}
+.film-transition h2 {
+  font: 800 clamp(1.85rem, 3.25vw, 3.35rem)/1.08 var(--tm-display);
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+.film-transition-log {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(0.75rem, 2vw, 1.85rem);
+  padding-block-start: 0.55rem;
+  border-block-start: 1px solid var(--tm-rule);
+}
+.film-transition-log dt {
+  color: var(--tm-muted);
+  font-size: 0.9rem;
+}
+.film-transition-log dd {
+  margin-block-start: 0.15rem;
+  font: 800 clamp(1.5rem, 2.55vw, 2.5rem)/1.1 var(--tm-display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.025em;
+}
+.film-transition-link {
+  display: inline-flex;
+  justify-self: start;
+  align-items: center;
+  gap: 0.65rem;
+  min-height: 44px;
+  font-weight: 700;
+}
+.film-transition-link > span:first-child {
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+.film-transition-link:hover {
+  color: var(--tm-blue);
+}
 #main-content :is(#traeningsforloeb, #funktioner, #faq):focus-visible {
   outline: none;
 }
@@ -737,6 +783,10 @@ dialog.access-form::backdrop {
   }
 }
 @media (max-width: 760px), (max-width: 1000px) and (max-aspect-ratio: 4/5) {
+  .film-transition {
+    grid-template-columns: minmax(0, 1fr);
+    padding-block: clamp(1.25rem, 3svh, 1.75rem);
+  }
   .cover-content {
     grid-template-columns: minmax(0, 1fr);
     justify-items: start;

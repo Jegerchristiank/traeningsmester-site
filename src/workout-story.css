@@ -156,6 +156,9 @@
 .bench-interactive {
   width: 100%;
 }
+.bench-entry-context {
+  display: none;
+}
 .bench-toolbar,
 .bench-previous,
 .bench-dialog-head,
@@ -697,6 +700,12 @@
   }
   .bench-desk {
     padding-block: 1.75rem 1.85rem;
+  }
+  .bench-entry-context {
+    display: block;
+    margin-bottom: 0.35rem;
+    color: var(--bench-muted);
+    font-size: 0.875rem;
   }
   .bench-previous {
     margin: 0.65rem 0 0.35rem;

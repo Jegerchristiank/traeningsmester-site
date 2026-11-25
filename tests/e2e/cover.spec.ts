@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Route } from "@playwright/test";
 
 const backgroundMovie = /\/product\/cover\/saet-(landskab|portraet)\.mp4$/;
 const workoutMovie = /\/product\/film\/baenkpres-(bred|hoej)\.mp4$/;
@@ -21,6 +21,16 @@ function requestedWorkoutMovies(page: Page) {
   return paths;
 }
 
+async function isolateWorkoutFilm(page: Page, baseURL: string) {
+  const origin = new URL(baseURL).origin;
+  await page.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    return url.origin === origin && !url.pathname.startsWith("/api/")
+      ? route.continue()
+      : route.abort();
+  });
+}
+
 async function expectPlayingWorkoutFilm(page: Page, mobile: boolean) {
   const film = page.locator("#workout-film");
   await expect.poll(() => film.evaluate((el: HTMLVideoElement) =>
@@ -31,6 +41,7 @@ async function expectPlayingWorkoutFilm(page: Page, mobile: boolean) {
     muted: el.muted,
     volume: el.volume,
     duration: el.duration,
+    rate: el.playbackRate,
     source: new URL(el.currentSrc).pathname,
     width: el.videoWidth,
     height: el.videoHeight,
@@ -38,22 +49,36 @@ async function expectPlayingWorkoutFilm(page: Page, mobile: boolean) {
   expect(media.controls).toBe(true);
   expect(media.muted).toBe(false);
   expect(media.volume).toBeGreaterThan(0);
-  expect(media.duration).toBeCloseTo(40, 1);
+  expect(media.duration).toBeCloseTo(35, 1);
+  expect(media.rate).toBe(1);
   expect(media.source).toBe(`/product/film/baenkpres-${mobile ? "hoej" : "bred"}.mp4`);
   expect(mobile ? media.height > media.width : media.width > media.height).toBe(true);
-  await expect.poll(() => film.evaluate((el) =>
-    (el as HTMLVideoElement & { webkitAudioDecodedByteCount: number }).webkitAudioDecodedByteCount,
-  )).toBeGreaterThan(0);
+  await expect.poll(() => film.evaluate((el) => {
+    const video = el as HTMLVideoElement & {
+      webkitAudioDecodedByteCount?: number;
+      audioTracks?: ArrayLike<{ enabled: boolean }>;
+    };
+    return typeof video.webkitAudioDecodedByteCount === "number"
+      ? video.webkitAudioDecodedByteCount > 0
+      : Array.from(video.audioTracks ?? []).some((track) => track.enabled);
+  })).toBe(true);
   const captions = film.locator('track[srclang="da"]');
   await expect(captions).toHaveCount(1);
   await expect(captions).toHaveAttribute("kind", /^(captions|subtitles)$/);
   await expect(captions).toHaveAttribute("label", "Dansk");
   await expect(captions).toHaveAttribute("src", /\.vtt$/);
-  await captions.evaluate((el: HTMLTrackElement) => { el.track.mode = "hidden"; });
+  await expect(captions).toHaveAttribute("default", "");
   await expect.poll(() => captions.evaluate((el: HTMLTrackElement) => ({
     state: el.readyState,
-    hasCues: (el.track.cues?.length || 0) > 0,
-  }))).toEqual({ state: 2, hasCues: true });
+    mode: el.track.mode,
+    cues: el.track.cues?.length,
+    firstLine: (el.track.activeCues?.[0] as VTTCue | undefined)?.text,
+  }))).toEqual({
+    state: 2,
+    mode: "showing",
+    cues: 8,
+    firstLine: "Hvad løftede jeg sidst?",
+  });
 }
 
 test("the poster and background film reach every edge and keep signup in reach", async ({
@@ -238,12 +263,14 @@ test("ordinary scrolling changes the frosted header and scrolling back restores 
 
 test("the hero starts the narrated bench film from one ordinary link activation", async ({
   page,
+  baseURL,
 }, info) => {
+  await isolateWorkoutFilm(page, baseURL!);
   const requested = requestedWorkoutMovies(page);
   await page.goto("/", { waitUntil: "networkidle" });
   expect(requested.size).toBe(0);
   const trigger = page.locator(".story-hero").getByRole("link", {
-    name: /^Se bænkpres i appen/,
+    name: /^Se bænkpresfilmen/,
   });
   await expect(trigger).toHaveAttribute("href", "#traeningsforloeb");
   await expect(trigger).not.toHaveAttribute("aria-haspopup", "dialog");
@@ -259,7 +286,7 @@ test("the hero starts the narrated bench film from one ordinary link activation"
   await expect(page.locator("#workout-film")).toBeInViewport();
   await expectPlayingWorkoutFilm(page, info.project.name === "mobile");
   expect(requested.size).toBe(1);
-  await page.screenshot({ path: `/tmp/tm-site-evidence/bench-film-${info.project.name}-playing.png` });
+  await page.screenshot({ path: info.outputPath("bench-film-playing.png") });
   await page.locator("#workout-film").evaluate((el: HTMLVideoElement) => el.pause());
 
   const nav = page.getByRole("navigation", { name: "Hovednavigation" });
@@ -274,7 +301,8 @@ test("the hero starts the narrated bench film from one ordinary link activation"
   await expect(page.locator("#feature-heading")).toBeInViewport();
 });
 
-test("a direct film link shows the poster until a deliberate play and offers the optional set", async ({ page }, info) => {
+test("a direct film link shows the poster until a deliberate play and offers the optional set", async ({ page, baseURL }, info) => {
+  await isolateWorkoutFilm(page, baseURL!);
   const requested = requestedWorkoutMovies(page);
   await page.goto("/#traeningsforloeb", { waitUntil: "networkidle" });
   const section = page.locator("#traeningsforloeb");
@@ -291,7 +319,7 @@ test("a direct film link shows the poster until a deliberate play and offers the
   const play = section.getByRole("link", { name: "Afspil filmen", exact: true });
   await expect(play).toHaveAttribute("href", /\/baenkpres-(bred|hoej)\.mp4$/);
   await expect(play).toBeInViewport();
-  await page.screenshot({ path: `/tmp/tm-site-evidence/bench-film-${info.project.name}-poster.png` });
+  await page.screenshot({ path: info.outputPath("bench-film-poster.png") });
   await play.click();
   await expectPlayingWorkoutFilm(page, info.project.name === "mobile");
   await film.evaluate((el: HTMLVideoElement) => el.pause());
@@ -302,6 +330,89 @@ test("a direct film link shows the poster until a deliberate play and offers the
   await expect(page.locator("#baenkpres-log")).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Vægt for sæt 1", exact: true })).toBeEnabled();
   expect(requested.size).toBe(1);
+});
+
+test("a failed workout film fetch returns focus to the poster retry", async ({
+  page,
+  baseURL,
+  browserName,
+  isMobile,
+}) => {
+  await isolateWorkoutFilm(page, baseURL!);
+  const failMovie = (route: Route) => route.fulfill({ status: 503 });
+  await page.route(workoutMovie, failMovie);
+  await page.goto("/#traeningsforloeb");
+  const section = page.locator("#traeningsforloeb");
+  const play = section.getByRole("link", { name: "Afspil filmen", exact: true });
+  const retry = section.getByRole("link", { name: "Prøv at afspille igen", exact: true });
+  await expect(play).toBeInViewport();
+  if (!isMobile) {
+    await section.focus();
+    await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
+    await expect(play).toBeFocused();
+  }
+  const startScroll = await page.evaluate(() => scrollY);
+  if (isMobile) await play.tap();
+  else await page.keyboard.press("Enter");
+  await expect(section.getByRole("alert")).toContainText("Filmen kunne ikke indlæses");
+  await expect(page.locator("#workout-film")).toBeHidden();
+  await expect(retry).toBeInViewport();
+  await expect(retry).toBeFocused();
+  expect(Math.abs(await page.evaluate(() => scrollY) - startScroll)).toBeLessThanOrEqual(1);
+
+  await page.unroute(workoutMovie, failMovie);
+  if (isMobile) await retry.tap();
+  else await page.keyboard.press("Enter");
+  await expectPlayingWorkoutFilm(page, isMobile);
+  await expect(section.getByRole("alert")).toHaveCount(0);
+  expect(Math.abs(await page.evaluate(() => scrollY) - startScroll)).toBeLessThanOrEqual(1);
+});
+
+test("a delayed workout film error leaves focus where the visitor moved it", async ({
+  page,
+  baseURL,
+  browserName,
+  isMobile,
+}) => {
+  await isolateWorkoutFilm(page, baseURL!);
+  let fail!: () => void;
+  const pending = new Promise<void>((resolve) => { fail = resolve; });
+  await page.route(workoutMovie, async (route) => {
+    await pending;
+    await route.fulfill({ status: 503 });
+  });
+  await page.goto("/#traeningsforloeb");
+  const section = page.locator("#traeningsforloeb");
+  const summary = page.locator(".bench-disclosure > summary");
+  const nextKey = browserName === "webkit" && !isMobile ? "Alt+Tab" : "Tab";
+  try {
+    await section.getByRole("link", { name: "Afspil filmen", exact: true }).press("Enter");
+    await expect(section.locator("video")).toBeFocused();
+    for (let i = 0; i < 12 && !(await summary.evaluate((el) => el === document.activeElement)); i++) {
+      await page.keyboard.press(nextKey);
+    }
+    await expect(summary).toBeFocused();
+  } finally {
+    fail();
+  }
+  await expect(section.getByRole("link", { name: "Prøv at afspille igen" })).toBeVisible();
+  await expect(summary).toBeFocused();
+});
+
+test("after a hero film error the next key reaches retry", async ({
+  page,
+  baseURL,
+  browserName,
+}) => {
+  await isolateWorkoutFilm(page, baseURL!);
+  await page.route(workoutMovie, (route) => route.fulfill({ status: 503 }));
+  await page.goto("/");
+  await page.locator(".story-hero .bench-link").press("Enter");
+  await expect(page).toHaveURL(/#traeningsforloeb$/);
+  const retry = page.getByRole("link", { name: "Prøv at afspille igen" });
+  await expect(retry).toBeVisible();
+  await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
+  await expect(retry).toBeFocused();
 });
 
 test("the selected background plays silently and honours pause when leaving and returning to the cover", async ({
@@ -489,7 +600,7 @@ test.describe("Pre-rendered training film", () => {
     const photo = page.locator(".focus-photo");
     await expect(photo).toBeInViewport();
     await photo.evaluate((image: HTMLImageElement) => image.decode());
-    const trigger = page.locator(".story-hero").getByRole("link", { name: /^Se bænkpres i appen/ });
+    const trigger = page.locator(".story-hero").getByRole("link", { name: /^Se bænkpresfilmen/ });
     await expect(trigger).toHaveAttribute("href", "#traeningsforloeb");
     await trigger.click();
     const section = page.locator("#traeningsforloeb");

@@ -1,4 +1,4 @@
-"""Offline picture edit: 40.0 seconds, 24fps, two individually framed aspect ratios.
+"""Offline picture edit at 24fps in two individually framed aspect ratios.
 
 Requires ffmpeg, numpy, opencv-python-headless, Pillow and fonttools[woff] on macOS (Menlo font).
 Run the controlled UI capture and unpack the existing phone master first; see
@@ -13,8 +13,13 @@ from PIL import Image, ImageDraw, ImageFont
 import argparse
 
 ROOT = Path(__file__).resolve().parents[1]
+ART = ROOT / "marketing/launch/source/bench-film"
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(ART))
+from timeline import EDIT_FRAMES, FPS, edit_time, picture_time
+
 parser = argparse.ArgumentParser(
-    description="Render the 40-second photographic product film. Inputs must be approved public source clips; no user data."
+    description="Render the photographic product film from the three approved public source clips."
 )
 parser.add_argument("--grip", type=Path, required=True, help="Pexels5320004 original")
 parser.add_argument("--press", type=Path, required=True, help="Pexels5320001 original")
@@ -36,8 +41,6 @@ args = parser.parse_args()
 P = args.output.resolve()
 P.mkdir(parents=True, exist_ok=True)
 BENCH = args.bench.resolve()
-ART = ROOT / "marketing/launch/source/bench-film"
-FPS = 24
 FONT_DIR = args.font_dir.resolve() if args.font_dir else P / "fonts"
 if not args.font_dir:
     from fontTools.ttLib import TTFont
@@ -47,7 +50,6 @@ if not args.font_dir:
         face = TTFont(ROOT / "public/fonts" / (name + ".woff2"))
         face.flavor = None
         face.save(FONT_DIR / (name + ".otf"))
-sys.dont_write_bytecode = True
 spec = importlib.util.spec_from_file_location(
     "cover", ROOT / "scripts/media-cover-motion.py"
 )
@@ -56,6 +58,7 @@ spec.loader.exec_module(cover)
 cv.setNumThreads(3)
 FONT = str(FONT_DIR / "Satoshi-400.otf")
 BOLD = str(FONT_DIR / "CabinetGrotesk-800.otf")
+EXAMPLE_NOTE = "Eksempeldata · rekonstrueret appvisning"
 
 
 @lru_cache(maxsize=60)
@@ -116,19 +119,27 @@ G = np.float32(json.loads((BENCH / "glyph-quad.json").read_text())["glass_quad"]
 H = cv.getPerspectiveTransform(
     np.float32([[0, 0], [1206, 0], [1206, 2622], [0, 2622]]), G
 )
-GLYPH = cv.perspectiveTransform(
-    np.float32(
-        [
-            [
-                [255 * 3, 454 * 3],
-                [289 * 3, 454 * 3],
-                [289 * 3, 472 * 3],
-                [255 * 3, 472 * 3],
-            ]
-        ]
-    ),
-    H,
-)[0]
+GEOMETRY = json.loads((P / "ui/geometry.json").read_text())
+
+
+def project_rect(left, top, right, bottom):
+    corners = 3 * np.float32([[[left, top], [right, top], [right, bottom], [left, bottom]]])
+    return cv.perspectiveTransform(corners, H)[0]
+
+
+def rect_on_glass(rect):
+    x, y, w, h = (rect[key] for key in ("x", "y", "w", "h"))
+    return project_rect(x, y, x + w, y + h)
+
+
+GLYPH = project_rect(*GEOMETRY["weightGlyph"])
+ACTION = rect_on_glass(GEOMETRY["action"]).mean(axis=0)
+PROGRAM_FOCUS = np.concatenate([rect_on_glass(rect) for rect in GEOMETRY["programFocus"]])
+SET_FOCUS = np.concatenate([rect_on_glass(GEOMETRY[key]) for key in ("prev", "row")])
+HISTORY_FOCUS = np.concatenate([rect_on_glass(rect) for rect in GEOMETRY["historyFocus"]])
+PROGRAM_START, CHALK_START = 4.58, 6.0
+PUSH_START, PUSH_END = 10.46, 11.62
+SAVE_START, SAVED = 17.46, 18.0
 
 
 @lru_cache(maxsize=6)
@@ -180,7 +191,7 @@ def decode():
                     f,
                     "-an",
                     "-vf",
-                    "fps=24,scale=1600:900",
+                    f"fps={FPS},scale=1600:900:flags=lanczos",
                     "-q:v",
                     "3",
                     "-start_number",
@@ -209,7 +220,7 @@ def shot(name, frame):
 
 
 def source(name, sec):
-    return shot(name, max(0, int(sec * 24)))
+    return shot(name, max(0, round(sec * FPS)))
 
 
 def text(im, lines, xy, size, color="white", bold=False, lineheight=1.12, stroke=0):
@@ -232,6 +243,23 @@ def dark(im, amount=0.25):
     return np.uint8(im * (1 - amount))
 
 
+def portrait_context(width, title=None):
+    # Allocate separate picture space instead of masking text on the glass.
+    band = np.full((128 if title else 80, width, 3), (25, 26, 20), np.uint8)
+    if title:
+        band = text(band, title, (32, 12), 44, bold=True)
+    return text(band, EXAMPLE_NOTE, (32, 75 if title else 20), 30, "#d5dfd9")
+
+
+def reserve_context(frame, band, progress=1):
+    height = round(band.shape[0] * progress)
+    if not height:
+        return frame
+    # Translate at the existing camera scale so the set and history values
+    # remain the same size after the band appears.
+    return np.concatenate((band[-height:], frame[:-height]))
+
+
 class Film:
     def __init__(self, mobile):
         self.mobile = mobile
@@ -239,6 +267,41 @@ class Film:
         self.w, self.h = self.size
         self.layout = cover.Composition(self.size, mobile, (1672, 941))
         self.powder = cover.Chalk(self.layout, GLYPH)
+        self.set_detail = self.detail_camera(SET_FOCUS, 0.47, 3.25)
+        if mobile:
+            self.set_context = portrait_context(self.w)
+            self.history_context = portrait_context(self.w, "Næste træning.")
+            self.history_detail = self.portrait_history_camera()
+        else:
+            self.history_detail = self.detail_camera(HISTORY_FOCUS, 0.45, 2.94)
+        program_camera = self.detail_camera(PROGRAM_FOCUS, 0.43 if mobile else 0.47, 1.93)
+        program = self.phone_take("program", program_camera)
+        self.program_take = reserve_context(program, self.set_context) if mobile else self.wide_note(program)
+
+    def detail_camera(self, points, vertical_center, wide_scale):
+        low, high = points.min(axis=0), points.max(axis=0)
+        # Frame the actual values and controls with an edge margin. Keep the view
+        # fixed on the glass while the row changes from active to saved.
+        scale = min(self.w * 0.94 / (high[0] - low[0]), 3.40) if self.mobile else wide_scale
+        return cover.camera(
+            scale,
+            (low + high) / 2,
+            (self.w * (0.50 if self.mobile else 0.61), self.h * vertical_center),
+        )
+
+    def portrait_history_camera(self):
+        points = np.concatenate([
+            rect_on_glass(rect) for rect in GEOMETRY["historyPortraitFocus"]
+        ])
+        low, high = points.min(axis=0), points.max(axis=0)
+        sheet_x = rect_on_glass(GEOMETRY["historyPortraitSheet"])[:, 0]
+        left, right = min(low[0], sheet_x.min()), max(high[0], sheet_x.max())
+        # reserve_context shifts the picture down by the band's height. Leave
+        # room below the final text for the history cue at line:82%.
+        top = 18
+        bottom = 0.82 * self.h - self.history_context.shape[0] - 32
+        scale = min((self.w - 64) / (right - left), (bottom - top) / (high[1] - low[1]))
+        return cover.camera(scale, ((left + right) / 2, low[1]), (self.w / 2, top))
 
     def phot(self, name, sec):
         im = source(name, sec)
@@ -250,46 +313,55 @@ class Film:
         hi[:, :2] /= 3
         return cover.photograph(phone(state), hi, self.size)
 
-    def physical(self, state, t=6):
-        return self.phone_take(state, self.layout.phone_camera(t))
+    def chalk_to_weight(self, t):
+        phase = t - 6.5
+        camera = self.layout.phone_camera(phase)
+        if phase >= 3.96:
+            return self.label_set(self.phone_take("before", self.set_camera(t)), t)
+        if phase < 3.45:
+            # Source frame 16 is the first contact. Catch up with the cover's
+            # source phase before its dust gathers into a fully formed number.
+            seconds = np.interp(
+                phase, [-0.5, 0.25, 1.5, 3.45],
+                [0.18, 16 / FPS, 0.81 + 0.73 * 1.5, 0.81 + 0.73 * 3.45],
+            )
+            chalk = self.layout.camera_take(
+                cover.grade(source("chalk", seconds), "chalk"), self.layout.chalk_camera
+            )
+            frame = chalk
+            if phase > 2.76:
+                frame = mix(chalk, self.phone_take("empty", camera), ease(2.76, 3.45, phase))
+        else:
+            frame = self.phone_take("empty", camera)
+        frame = self.powder.paint(frame, self.layout, phase)
+        if phase >= 3.42:
+            frame = mix(frame, self.phone_take("before", camera), ease(3.42, 3.96, phase))
+        if not self.mobile and phase > 3.45:
+            frame = mix(frame, self.wide_note(frame), ease(3.45, 3.75, phase))
+        return frame
 
     def set_camera(self, t):
-        initial = self.layout.phone_camera(8)
-        target = cover.camera(
-            2.13 if self.mobile else 2.8,
-            (1190, 435),
-            (
-                self.w * 0.50 if self.mobile else self.w * 0.57,
-                self.h * 0.43 if self.mobile else self.h * 0.48,
-            ),
-        )
-        p = ease(12.8, 15.8, t)
-        return initial * (1 - p) + target * p
+        initial = self.layout.phone_camera(t - 6.5)
+        p = ease(PUSH_START, PUSH_END, t)
+        return initial * (1 - p) + self.set_detail * p
 
-    def history_camera(self, t):
-        sc = 2.05 if self.mobile else 2.22
-        p = ease(28, 31, t)
-        return cover.camera(
-            sc * (0.94 + 0.06 * p),
-            (1175, 626),
-            (
-                self.w * 0.52 if self.mobile else self.w * 0.68,
-                self.h * 0.40 if self.mobile else self.h * 0.48,
-            ),
-        )
+    def label_set(self, frame, t):
+        if self.mobile:
+            return reserve_context(frame, self.set_context, ease(PUSH_START, PUSH_END, t))
+        return self.wide_note(frame)
 
-    def note(self, frame):
+    def wide_note(self, frame):
         return text(
             frame,
-            "Eksempeldata · rekonstrueret appvisning",
-            (30, 24) if self.mobile else (34, 26),
-            16 if self.mobile else 17,
+            EXAMPLE_NOTE,
+            (34, 26),
+            20,
             "#f6f5f1",
-            stroke=1,
+            stroke=2,
         )
 
     def timer(self, frame, t):
-        rem = 120 - int(t - 18.35)
+        rem = 120 - int(t - SAVED)
         label = f"{rem // 60:02d}:{rem % 60:02d}"
         x, y = (55, 775) if self.mobile else (110, 455)
         size = 116 if self.mobile else 126
@@ -309,7 +381,7 @@ class Film:
     def frame(self, t):
         mobile = self.mobile
         w, h = self.size
-        if t < 6:
+        if t < PROGRAM_START:
             out = (
                 self.phot("grip", 1.0 + t) if t < 3 else self.phot("press", 9.5 + t - 3)
             )
@@ -324,31 +396,23 @@ class Film:
                 )
                 out = mix(out, layer, ease(0.45, 0.8, t) * (1 - ease(2.65, 3, t)))
             return out
+        if t < CHALK_START:
+            return self.program_take
         if t < 11:
-            u = (t - 6) * 0.83
-            raw = self.layout.camera_take(
-                cover.grade(source("chalk", min(3.55, 0.15 + 0.77 * u)), "chalk"),
-                self.layout.chalk_camera,
-            )
-            if u > 2.80:
-                raw = mix(raw, self.physical("empty", u), ease(2.80, 3.57, u))
-            raw = self.powder.paint(raw, self.layout, u)
-            if u > 3.6:
-                raw = mix(raw, self.physical("before", u), ease(3.6, 3.95, u))
-            return self.note(raw) if u > 2.8 else raw
+            return self.chalk_to_weight(t)
         if t < 19.65:
             state = (
                 "before"
-                if t < 18
+                if t < SAVE_START
                 else "pending"
-                if t < 18.35
-                else "rest-" + str(120 - int(t - 18.35))
+                if t < SAVED
+                else "rest-" + str(120 - int(t - SAVED))
             )
             cam = self.set_camera(t)
             out = self.phone_take(state, cam)
-            if 17.78 < t < 18.3:
-                point = cam @ np.array([1301.9, 455.35, 1])
-                r = 18 * cam[0, 0] + 12 * ease(17.78, 18.3, t)
+            if SAVE_START - 0.24 < t < SAVE_START + 0.26:
+                point = cam @ np.r_[ACTION, 1]
+                r = 18 * cam[0, 0] + 12 * ease(SAVE_START - 0.24, SAVE_START + 0.26, t)
                 overlay = out.copy()
                 cv.circle(
                     overlay,
@@ -358,15 +422,18 @@ class Film:
                     3,
                     cv.LINE_AA,
                 )
-                out = mix(out, overlay, 0.62 * (1 - ease(18.1, 18.3, t)))
-            return self.note(out)
+                out = mix(out, overlay, 0.62 * (1 - ease(SAVE_START, SAVE_START + 0.26, t)))
+            return self.label_set(out, t)
         if t < 28:
             out = self.phot("chalk", 14.0 + max(0, t - 20.2) * 0.76)
             # An editorial iris originates exactly at the persisted green completion mark.
             if t < 20.55:
                 cam = self.set_camera(19.65)
+                cx, cy = cam @ np.r_[ACTION, 1]
                 old = self.phone_take("rest-119", cam)
-                cx, cy = cam @ np.array([1301.9, 455.35, 1])
+                if mobile:
+                    old = reserve_context(old, self.set_context)
+                    cy += self.set_context.shape[0]
                 p = ease(19.65, 20.55, t)
                 r = 16 * cam[0, 0] + (max(w, h) * 1.55) * p
                 yy, xx = np.mgrid[:h, :w]
@@ -376,18 +443,19 @@ class Film:
                 cv.circle(
                     out, (round(cx), round(cy)), round(r), (95, 174, 125), 3, cv.LINE_AA
                 )
-            if 20.1 < t < 24:
+            if t > 20.1:
                 layer = self.timer(dark(out, 0.16), t)
-                out = mix(out, layer, ease(20.1, 20.65, t) * (1 - ease(23.3, 24, t)))
+                out = mix(out, layer, ease(20.1, 20.65, t))
             return out
         if t < 34:
-            out = self.phone_take("history", self.history_camera(t))
-            out = self.note(out)
+            out = self.phone_take("history", self.history_detail)
+            if mobile:
+                return reserve_context(out, self.history_context)
             return text(
-                out,
-                "Næste\ntræning." if not mobile else "Næste træning.",
-                (40, 1035) if mobile else (65, 180),
-                48 if mobile else 72,
+                self.wide_note(out),
+                "Næste\ntræning.",
+                (65, 180),
+                72,
                 bold=True,
             )
         # A fresh, uninterrupted photographic closing take; no simulated web controls.
@@ -426,16 +494,17 @@ class Film:
         return out
 
     def preview(self):
-        times = [2.0, 8.25, 15.3, 20.6, 30.4, 37.0]
+        times = [5.6, 10.48, 12.8, 17.73, 27.8, 30.4]
         frames = []
         for t in times:
             im = self.frame(t)
-            cv.imwrite(str(P / f"preview-{self.mobile}-{t:.2f}.jpg"), im)
+            seconds = edit_time(t)
+            cv.imwrite(str(P / f"preview-{self.mobile}-{seconds:.2f}.jpg"), im)
             small = resize(im, 360, 640 if self.mobile else 203)
             small = cv.copyMakeBorder(
                 small, 0, 28, 0, 0, cv.BORDER_CONSTANT, value=(25, 25, 25)
             )
-            small = text(small, f"{t:04.1f}s", (10, small.shape[0] - 24), 16)
+            small = text(small, f"{seconds:04.1f}s", (10, small.shape[0] - 24), 16)
             frames.append(small)
         contact = np.vstack([np.hstack(frames[:3]), np.hstack(frames[3:])])
         cv.imwrite(
@@ -466,7 +535,7 @@ class Film:
                 "-video_size",
                 f"{w}x{h}",
                 "-framerate",
-                "24",
+                str(FPS),
                 "-i",
                 "-",
                 "-an",
@@ -484,8 +553,8 @@ class Film:
             ],
             stdin=subprocess.PIPE,
         )
-        for i in range(960):
-            proc.stdin.write(self.frame(i / 24).tobytes())
+        for i in range(EDIT_FRAMES[-1]):
+            proc.stdin.write(self.frame(picture_time(i)).tobytes())
             if i % 120 == 0:
                 print(dest.name, i, flush=True)
         proc.stdin.close()

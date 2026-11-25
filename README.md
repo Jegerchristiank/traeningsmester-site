@@ -28,6 +28,11 @@ npm run build
 The app is static and Vercel-ready. No private runtime credentials are shipped
 in the client.
 
+Forsidens juletema vises fra 24. november 2026 til og med 6. januar 2027,
+regnet i dansk tid. En åben fane skifter også tema ved midnat eller ved
+genoptagelse. Brug `VITE_CHRISTMAS_THEME=off npm run build` for at slå temaet fra
+før tid.
+
 ## Kontologin
 
 Kontosiden og godkendelsen af AI-assistenter bruger samme Supabase-session.

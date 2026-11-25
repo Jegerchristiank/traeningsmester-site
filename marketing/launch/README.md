@@ -6,9 +6,9 @@ Mens du står ved bænken, viser Træningsmester, hvad du løftede sidst. I ekse
 
 | Fil | Brug | Format |
 | --- | --- | --- |
-| [Hvad løftede jeg sidst? · Bredformat](../../public/product/film/baenkpres-bred.mp4) | Filmen på hjemmesiden, med dansk tale og musik | 1440 × 810, H.264/AAC, 24 billeder/s, 40 sekunder |
-| [Hvad løftede jeg sidst? · Højformat](../../public/product/film/baenkpres-hoej.mp4) | Mobilvisning og lodret deling | 720 × 1280, H.264/AAC, 24 billeder/s, 40 sekunder |
-| [Danske undertekster](../../public/product/film/baenkpres-da.vtt) | Valgbare undertekster til begge udgaver | WebVTT |
+| [Hvad løftede jeg sidst? · Bredformat](../../public/product/film/baenkpres-bred.mp4) | Filmen på hjemmesiden, med dansk tale og musik | 1440 × 810, H.264/AAC, 24 billeder/s, 35 sekunder |
+| [Hvad løftede jeg sidst? · Højformat](../../public/product/film/baenkpres-hoej.mp4) | Mobilvisning og lodret deling | 720 × 1280, H.264/AAC, 24 billeder/s, 35 sekunder |
+| [Danske undertekster](../../public/product/film/baenkpres-da.vtt) | Vises ved første afspilning på hjemmesiden og kan slås fra under filmen | WebVTT |
 | [Kort lanceringsfilm](traen-videre.mp4) | Tidligere lydløst klip til opslag | 1080 × 1920, H.264, 30 billeder/s, 19 sekunder |
 | [Stillbillede](traen-videre-still.png) | Opslag | 1080 × 1350, PNG |
 | [Dansk opslag](opslag.md) | Tekst til betatestere og træningspartnere | Markdown |
@@ -22,11 +22,11 @@ Træn videre fra sidste gang. På telefonen står »Bænkpres Med Stang«. For t
 
 Åbningen viser et løft og stiller spørgsmålet »Hvad løftede jeg sidst?«. En sky af magnesium samler sig til 62,5 og fører ind i vægtfeltet på telefonen. Første sæt på otte gentagelser bliver gemt, ringen skifter til en afkrydsning, og pausen på to minutter begynder. Da den samme øvelse åbnes i en senere træning, står de 62,5 kg i historikken. Filmen slutter med »Få besked om adgang«.
 
-Telefonen på bænken er en iscenesat billedkomposition. Sætrækker og historik er rekonstrueret efter appen med eksempeldata. Magnesiumtallet og den store tid over træningsbilledet er filmgrafik. Bredformat og højformat har hver sin beskæring, som holder vægtfeltet frit og læsbart. Afspilleren henter den valgte MP4, når man starter filmen, og tilbyder danske undertekster.
+Telefonen på bænken er en iscenesat billedkomposition. Sætrækker og historik er rekonstrueret efter appen med eksempeldata. Magnesiumtallet og den store tid over træningsbilledet er filmgrafik. Bredformat og højformat har hver sin beskæring, som holder vægtfeltet frit og læsbart. Afspilleren henter den valgte MP4, når man starter filmen. Knappen »Danske undertekster« under filmen viser tekstsporets aktuelle tilstand og kan bruges under afspilningen.
 
 Den danske fortæller er en lokalt genereret AI-stemme fra Røst, udviklet af CoRal-projektet og Alexandra Instituttet. En kort figur på kontrabas følger løftet og vender tilbage, da sættet dukker op i historikken. I pausen går bassen fra pluk til bue. De tre håndkontakter har hver sin optagede lyd. [Kamera, optagelser og appvisninger](source/bench-film/README.md) · [Instrument, håndlyde og mix](source/bench-film/audio/README.md) · [Røst](https://huggingface.co/CoRal-project/roest-v3-chatterbox-350m).
 
-### Afprøvning den 18. november 2026
+### Afprøvning af 40-sekundersudgaven den 18. november 2026
 
 Filmen med det nye lydmix blev afspillet fra start til slut i det hostede preview i Chromium ved 1440 × 900 og WebKit ved 390 × 844. Begge afspillere viste alle 960 billeder, rapporterede 0 tabte billeder, afkodede lydsporet og indlæste de otte danske undertekster. Efter filmen satte »Få besked om adgang« fokus i formularens e-mailfelt. De to hostede film var byteidentiske med de lokale sluteksporter. Formularens fejl- og succesvisninger blev ved den foregående afprøvning kontrolleret med simulerede serversvar.
 
@@ -58,7 +58,7 @@ Alle udsnit viser samme telefon og samme træning på en blågrå studiebund. Sk
 
 Den 8,5 sekunder lange baggrundsfilm åbner midt i et bænkpres. Tima Miroshnichenko har filmet løftet fra to vinkler. K (@kelly) har filmet hænderne, der klapper magnesiumstøv op i luften. Støvet samler sig til »62,5« som en redaktionel effekt, der forbinder løftet med vægten i træningsloggen. Scenen med telefonen på træningsbænken er iscenesat med ImageGen. På skærmen ses en rekonstruktion af Træningsmester med eksempeldata. [Løfteren](https://www.pexels.com/video/a-person-doing-bench-press-exercise-5320004/) · [Vægtskiven](https://www.pexels.com/video/a-person-doing-bench-press-exercise-5320001/) · [Originaloptagelse af magnesiumskyen](https://www.pexels.com/video/chalk-dust-clouds-from-clapping-hands-31794153/) · [Pexels’ licens](https://www.pexels.com/license/).
 
-[Forsidens baggrundsfilm i bredformat](../../public/product/cover/saet-landskab.mp4) og [i højformat](../../public/product/cover/saet-portraet.mp4) har hver sit WebP-startbillede. »Se bænkpres i appen« åbner den 40 sekunder lange film med lyd.
+[Forsidens baggrundsfilm i bredformat](../../public/product/cover/saet-landskab.mp4) og [i højformat](../../public/product/cover/saet-portraet.mp4) har hver sit WebP-startbillede. »Se bænkpresfilmen« åbner den 35 sekunder lange film med lyd. Klippeplan, billedkilder og lydspor til den film har deres egen opskrift. [Genbyg bænkpresfilmen](source/bench-film/README.md).
 
 Til genbygning bruges 4K-originalerne fra de tre Pexels-links ovenfor, ffmpeg og Python med Pillow, NumPy og OpenCV. Den tabsfri [telefonmaster](source/magnesium/baenk.webp) indeholder skærmtilstandene og vægtfeltets placering på glasset. Talformen er taget fra appens eget felt, og [støvmasken](source/magnesium/stoevkorn.png) er udtrukket af magnesiumoptagelsen.
 
