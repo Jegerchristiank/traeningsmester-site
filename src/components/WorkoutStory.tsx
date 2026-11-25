@@ -21,7 +21,14 @@ function dateGroups(history: BenchHistory[]) {
       workout.completedAt === null
         ? "Forrige eksempeltræning"
         : dateFormat.format(workout.completedAt);
-    groups.set(date, [...(groups.get(date) || []), ...workout.sets]);
+    const sets =
+      workout.completedAt === null
+        ? workout.sets.map((set) => ({
+            ...set,
+            setNumber: set.setNumber ?? set.number,
+          }))
+        : workout.sets;
+    groups.set(date, [...(groups.get(date) || []), ...sets]);
   }
   return Array.from(groups);
 }
@@ -79,19 +86,20 @@ function ExercisePlate({
           }
           alt="Bænkpres med stang på flad bænk fra Træningsmesters øvelsesbibliotek."
         />
-        <button
-          type="button"
-          className="bench-motion-button"
-          aria-pressed={playing}
-          disabled={!ready}
-          onClick={() => setPlaying(!playing)}
-        >
-          <span
-            aria-hidden="true"
-            className={playing ? "bench-pause-icon" : "bench-play-icon"}
-          />
-          {playing ? "Pause bevægelsen" : "Vis bevægelsen"}
-        </button>
+        {ready && (
+          <button
+            type="button"
+            className="bench-motion-button"
+            aria-pressed={playing}
+            onClick={() => setPlaying(!playing)}
+          >
+            <span
+              aria-hidden="true"
+              className={playing ? "bench-pause-icon" : "bench-play-icon"}
+            />
+            {playing ? "Pause bevægelsen" : "Vis bevægelsen"}
+          </button>
+        )}
       </figure>
       <dl className="bench-plan" aria-label="Planen for bænkpres">
         <div>
@@ -205,7 +213,7 @@ export default function WorkoutStory({
           <p id="bench-entry-context" className="bench-entry-context">
             Bænkpres med stang · Eksempeltræning
           </p>
-          <div className="bench-interactive">
+          <div className="bench-interactive" hidden={!ready}>
             <header className="bench-toolbar">
               <h3 ref={heading} tabIndex={-1} aria-describedby="bench-entry-context">
                 {finished ? "Træning afsluttet." : "Arbejdssæt"}
@@ -358,34 +366,28 @@ export default function WorkoutStory({
               </>
             )}
           </div>
-          <noscript>
-            <style>
-              {
-                ".bench-interactive,.bench-motion-button{display:none!important}"
-              }
-            </style>
-            <div className="bench-static">
-              <h3>Fra sidste sæt til næste træning.</h3>
-              <dl>
-                <div>
-                  <dt>Sidste sæt</dt>
-                  <dd>60 kg × 8</dd>
-                </div>
-                <div>
-                  <dt>Registreret sæt</dt>
-                  <dd>62,5 kg × 8</dd>
-                </div>
-                <div>
-                  <dt>Pause</dt>
-                  <dd>2:00</dd>
-                </div>
-              </dl>
-              <p>
-                I næste træning viser Tidligere dit registrerede sæt. Slå
-                JavaScript til for selv at prøve tallene.
-              </p>
-            </div>
-          </noscript>
+          <div className="bench-static" hidden={ready}>
+            <h3>Fra sidste sæt til næste træning.</h3>
+            <dl>
+              <div>
+                <dt>Sidste sæt</dt>
+                <dd>60 kg × 8</dd>
+              </div>
+              <div>
+                <dt>Registreret sæt</dt>
+                <dd>62,5 kg × 8</dd>
+              </div>
+              <div>
+                <dt>Pause</dt>
+                <dd>2:00</dd>
+              </div>
+            </dl>
+            <p>
+              I næste træning viser Tidligere dit registrerede sæt. Det
+              interaktive eksempel kræver JavaScript. Er det slået til, kan du
+              prøve at genindlæse siden.
+            </p>
+          </div>
           <p className="mk-sr-only" role="status">
             {message}
           </p>
@@ -430,7 +432,11 @@ export default function WorkoutStory({
             <ul className="bench-results">
               {sets.map((set, i) => (
                 <li key={i}>
-                  <span>Sæt {set.number}</span>
+                  <span>
+                    {set.setNumber === undefined
+                      ? `Registrering ${set.number}`
+                      : `Sæt ${set.setNumber}`}
+                  </span>
                   <strong>
                     {formatWeight(set.weight)} kg × {set.reps} gent.
                   </strong>

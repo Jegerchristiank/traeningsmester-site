@@ -144,6 +144,83 @@ test("direct entry keeps the exercise and example status beside the editable set
   }
 });
 
+test("browser history restores the shortcut after closing the example", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const link = page.locator(".film-transition").getByRole("link", { name: "Prøv sættet selv" });
+  const disclosure = page.locator(".bench-disclosure");
+  const summary = disclosure.locator(":scope > summary");
+  const heading = page.locator("#dit-saet").getByRole("heading", { name: "Arbejdssæt" });
+
+  await link.press("Enter");
+  await expect(heading).toBeFocused();
+  await summary.press("Enter");
+  await expect(disclosure).toHaveJSProperty("open", false);
+  await expect(summary).toBeFocused();
+
+  await page.goBack();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(link).toBeInViewport();
+  await expect(link).toBeFocused();
+
+  await page.goForward();
+  await expect(page).toHaveURL(/#dit-saet$/);
+  await expect(disclosure).toHaveJSProperty("open", true);
+  await expect(heading).toBeInViewport();
+  await expect(heading).toBeFocused();
+});
+
+test("reload preserves the shortcut origin and the identity of a non-first set", async ({ page }) => {
+  await page.goto("/");
+  const link = page.locator(".film-transition-link");
+  const desk = page.locator("#dit-saet");
+  const heading = desk.getByRole("heading", { name: "Arbejdssæt" });
+  await expect(page.locator(".bench-history-link")).toBeAttached();
+  await page.waitForFunction(() => !document.querySelector<HTMLButtonElement>(".bench-history-link")?.disabled);
+  await link.press("Enter");
+  await expect(heading).toBeFocused();
+  await desk.getByRole("textbox", { name: "Vægt for sæt 3" }).fill("68,25");
+  await desk.getByRole("textbox", { name: "Gentagelser for sæt 3" }).fill("6");
+  await desk.getByRole("button", { name: "Marker sæt 3 som udført" }).click();
+  await expect(desk.getByRole("timer")).toBeVisible();
+
+  await page.reload();
+  await expect(desk.getByRole("button", { name: "Fjern udført for sæt 3" })).toBeVisible();
+  const summary = page.locator(".bench-disclosure > summary");
+  await summary.press("Enter");
+  await expect(page.locator(".bench-disclosure")).toHaveJSProperty("open", false);
+  await page.goBack();
+  await expect(link).toBeFocused();
+  await expect(link).toBeInViewport();
+  await page.goForward();
+  await expect(heading).toBeFocused();
+  await expect(heading).toBeInViewport();
+
+  await desk.getByRole("button", { name: "Afslut træning" }).click();
+  await page.getByRole("dialog", { name: "Afslut træning?" })
+    .getByRole("button", { name: "Afslut træning", exact: true }).click();
+  const result = desk.getByRole("listitem").filter({ hasText: "68,25 kg × 6" });
+  await expect(result).toContainText("Sæt 3");
+  await desk.getByRole("button", { name: "Start næste træning" }).click();
+  await desk.getByRole("button", { name: "Tidligere" }).click();
+  const history = page.getByRole("dialog", { name: "Seneste registreringer" });
+  await expect(history.getByRole("listitem").filter({ hasText: "68,25 kg × 6" }))
+    .toContainText("Sæt 3");
+});
+
+test("the static example remains usable when the JavaScript bundle fails", async ({ page }) => {
+  await page.route("**/assets/*.js", (route) => route.abort());
+  await page.goto("/#dit-saet");
+  const fallback = page.locator(".bench-static");
+  for (const value of ["60 kg × 8", "62,5 kg × 8", "2:00"]) {
+    await expect(fallback.getByText(value, { exact: true })).toBeVisible();
+  }
+  await expect(fallback.getByText(/genindlæse siden/)).toBeVisible();
+  await expect(page.locator(".bench-interactive")).toBeHidden();
+  await expect(page.locator(".bench-motion-button")).toHaveCount(0);
+});
+
 test.describe("before JavaScript", () => {
   test.use({ javaScriptEnabled: false });
 

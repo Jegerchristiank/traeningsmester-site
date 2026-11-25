@@ -98,6 +98,12 @@ function SiteNavigation() {
 }
 
 const practiceAnchor = "#dit-saet";
+const practiceOriginKey = "tmPracticeOrigin";
+
+function readPracticeOrigin(): string | null {
+  const origin: unknown = window.history.state?.[practiceOriginKey];
+  return typeof origin === "string" ? origin : null;
+}
 
 function focusPractice(desk: HTMLElement | null) {
   desk
@@ -107,32 +113,43 @@ function focusPractice(desk: HTMLElement | null) {
 
 function FilmTransition() {
   const shortcut = useRef<HTMLAnchorElement>(null);
-  const sourceHash = useRef<string | null>(null);
+  const pendingOrigin = useRef<string | null>(null);
 
   useEffect(() => {
+    let source = readPracticeOrigin();
+
     function followHistory(event: HashChangeEvent) {
       const link = shortcut.current;
-      const source = sourceHash.current;
-      if (!link || source === null) return;
+      if (!link || event.newURL !== window.location.href) return;
 
       const previous = new URL(event.oldURL).hash;
       const next = new URL(event.newURL).hash;
       const desk = document.getElementById(practiceAnchor.slice(1));
+      const disclosure = desk?.closest("details");
       const active = document.activeElement;
-      if (
-        previous === practiceAnchor &&
-        next === source &&
-        desk?.contains(active)
-      ) {
-        link.focus({ preventScroll: true });
-      } else if (
-        previous === source &&
-        next === practiceAnchor &&
-        (active === link || active === document.body)
-      ) {
-        requestAnimationFrame(() => {
-          if (window.location.hash === practiceAnchor) focusPractice(desk);
-        });
+      if (next === practiceAnchor) {
+        if (previous === pendingOrigin.current) {
+          // Keep the native fragment entry and remember its source across reloads.
+          window.history.replaceState(
+            { ...window.history.state, [practiceOriginKey]: previous },
+            "",
+          );
+        }
+        pendingOrigin.current = null;
+        source = readPracticeOrigin();
+        if (previous === source && (active === link || active === document.body)) {
+          requestAnimationFrame(() => {
+            if (window.location.hash === practiceAnchor) focusPractice(desk);
+          });
+        }
+      } else if (previous === practiceAnchor) {
+        if (
+          next === source &&
+          (disclosure?.contains(active) || active === document.body)
+        ) {
+          link.focus({ preventScroll: true });
+        }
+        source = null;
       }
     }
 
@@ -178,7 +195,7 @@ function FilmTransition() {
               if (window.location.hash === practiceAnchor) focusPractice(desk);
             });
           } else {
-            sourceHash.current = window.location.hash;
+            pendingOrigin.current = window.location.hash;
           }
         }}
       >
