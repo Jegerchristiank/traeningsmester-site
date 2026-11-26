@@ -10,6 +10,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Pool } from 'pg';
+import type { infer as Infer } from 'zod/v4';
 import { closeDatabase, db } from '../api/_lib/mcp/database.js';
 import { provider } from '../api/_lib/mcp/provider.js';
 import oauth from '../api/oauth.js';
@@ -20,7 +21,7 @@ import download from '../api/mcp-download.js';
 import { cookieSign } from '../api/_lib/mcp/crypto.js';
 import { csvArchive, parseCsvArchive } from '../api/_lib/mcp/transfer-files.js';
 import { tools } from '../api/_lib/mcp/tools.js';
-import { tableNames } from '../api/_lib/mcp/schemas.js';
+import { plan as planSchema, tableNames } from '../api/_lib/mcp/schemas.js';
 
 const owner='00000000-0000-4000-8000-000000000001';const other='00000000-0000-4000-8000-000000000002';
 let directory:string;let pgBin:string;let admin:Pool;let server:Server;let origin:string;
@@ -132,6 +133,147 @@ test('official transport exposes all strict tools to current and 2025 clients wi
  const call=await request('/mcp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:3,method:'tools/call',params:{name:'get_training_context',arguments:{}}})});assert.equal(call.status,401);assert.match(call.headers.get('www-authenticate')||'',/oauth-protected-resource/);
  const readOnly=await begin('training:read');const callback=await approve(readOnly);const issued=await token(readOnly,callback.searchParams.get('code')!);
  const writeCall=await request('/mcp',{method:'POST',headers:{Authorization:`Bearer ${issued.value.access_token}`,'Content-Type':'application/json',Accept:'application/json, text/event-stream','MCP-Protocol-Version':'2025-06-18'},body:JSON.stringify({jsonrpc:'2.0',id:4,method:'tools/call',params:{name:'manage_custom_exercise',arguments:{operationId:'00000000-0000-4000-8000-000000000099',action:'archive'}}})});const blocked=await rpcJson(writeCall) as {result:{isError:boolean;content:{text:string}[]}};assert.equal(blocked.result.isError,true);assert.match(blocked.result.content[0].text,/insufficient_scope/);
+});
+test('plan validation reports corrective paths and preserves genuinely uncertain writes', async () => {
+  // Exercise the real PostgreSQL error boundary and MCP transport with known
+  // validator outcomes, without storing plans or using a production account.
+  await admin.query(`
+    create function mcp.invoke(grant_id text, tool text, input jsonb) returns jsonb
+    language plpgsql as $$
+    declare exercise jsonb := input #> '{plan,days,0,exercises,0}';
+    begin
+      case input #>> '{plan,name}'
+        when 'Empty plan' then raise exception 'TM-IMPORT-output-limits';
+        when 'Reversed range', 'Invalid strength bounds' then
+          if coalesce((exercise->>'repsMin')::integer, 0) < 1
+            or coalesce((exercise->>'repsMax')::integer, 0) < 1
+            or (exercise->>'repsMin')::integer > (exercise->>'repsMax')::integer
+          then raise exception 'TM-IMPORT-dose'; end if;
+        when 'Isometric with repetitions', 'Isometric without duration' then
+          if exercise->>'durationSeconds' is null or exercise->>'repsMin' is not null
+            or exercise->>'repsMax' is not null then raise exception 'TM-IMPORT-dose'; end if;
+        when 'Wrong reference' then raise exception 'TM-IMPORT-unknown-day';
+        when 'Unlinked day' then raise exception 'TM-IMPORT-unused-day';
+        when 'Lost receipt' then raise sqlstate '57014' using message = 'private timeout detail';
+        when 'Unclassified failure' then raise exception 'TM-IMPORT-dose at private database field';
+        else null;
+      end case;
+      return jsonb_build_object('valid', true);
+    end;
+    $$;
+    revoke all on function mcp.invoke(text,text,jsonb) from public;
+    grant execute on function mcp.invoke(text,text,jsonb) to tm_mcp_server;
+  `);
+  const flow = await begin();
+  const callback = await approve(flow);
+  const issued = await token(flow, callback.searchParams.get('code')!);
+  assert.equal(issued.response.status, 200);
+  const operationId = '00000000-0000-4000-8000-000000000099';
+  type Plan = Infer<typeof planSchema>;
+  const exercise: Plan['days'][number]['exercises'][number] = {
+    key: 'squat', exerciseId: other, matchKind: 'catalog', privateExercise: null, kind: 'strength',
+    sets: 3, repsMin: 8, repsMax: 12, weightKg: 40, durationSeconds: null, restSeconds: 90,
+    notes: '', loadGuidance: '', dropset: false, tempo: null, rir: null, rpe: null,
+    amrapSetIndex: null, supersetGroup: null, warmupPlan: null, activityPrescription: null,
+  };
+  const training = { key: 'training', name: 'Training', description: '', weekday: null, exercises: [exercise] };
+  const rest = { key: 'rest', name: 'Rest', description: '', weekday: null, exercises: [] };
+  const plan: Plan = { version: 1, kind: 'program', name: 'Valid plan', description: '', days: [training], blocks: [], unresolved: [] };
+  const mesocycle: Plan = { ...plan, kind: 'mesocycle', days: [rest, training], blocks: [
+    { key: 'block', name: 'Block', weeks: [{ week: 1, dayKeys: ['rest', 'training'] }] },
+  ] };
+  const isometric = { ...exercise, kind: 'isometric' as const, durationSeconds: 40, repsMin: null, repsMax: null };
+  const correctedIsometric: Plan = {
+    ...plan, name: 'Isometric with repetitions', days: [{ ...training, exercises: [isometric] }],
+  };
+  const cases: { plan: Plan; path: (string | number)[]; message: RegExp; corrected?: Plan }[] = [
+    {
+      plan: { ...plan, name: 'Empty plan', days: [rest] },
+      path: ['plan', 'days', 0, 'exercises'], message: /add at least one exercise/i,
+    },
+    {
+      plan: { ...plan, name: 'Reversed range', days: [{ ...training, exercises: [{ ...exercise, repsMin: 14 }] }] },
+      path: ['plan', 'days', 0, 'exercises', 0, 'repsMax'], message: /greater than or equal to repsMin/i,
+      corrected: { ...plan, name: 'Reversed range' },
+    },
+    {
+      plan: { ...correctedIsometric, days: [{ ...training, exercises: [{ ...isometric, repsMin: 12, repsMax: 8 }] }] },
+      path: ['plan', 'days', 0, 'exercises', 0, 'repsMin'], message: /set repsMin and repsMax to null/i,
+      corrected: correctedIsometric,
+    },
+    {
+      plan: { ...plan, name: 'Invalid strength bounds', days: [
+        { ...training, exercises: [{ ...exercise, repsMin: 0, repsMax: null }] },
+      ] },
+      path: ['plan', 'days', 0, 'exercises', 0, 'repsMin'], message: /positive whole numbers/i,
+      corrected: { ...plan, name: 'Invalid strength bounds' },
+    },
+    {
+      plan: { ...correctedIsometric, name: 'Isometric without duration', days: [
+        { ...training, exercises: [{ ...isometric, durationSeconds: null }] },
+      ] },
+      path: ['plan', 'days', 0, 'exercises', 0, 'durationSeconds'], message: /set durationSeconds/i,
+      corrected: { ...correctedIsometric, name: 'Isometric without duration' },
+    },
+    {
+      plan: { ...mesocycle, name: 'Wrong reference', blocks: [
+        { ...mesocycle.blocks[0], weeks: [{ week: 1, dayKeys: ['rest', 'training', 'missing'] }] },
+      ] },
+      path: ['plan', 'blocks', 0, 'weeks', 0, 'dayKeys', 2], message: /existing day key/i,
+    },
+    {
+      plan: { ...mesocycle, name: 'Unlinked day', blocks: [
+        { ...mesocycle.blocks[0], weeks: [{ week: 1, dayKeys: ['training'] }] },
+      ] },
+      path: ['plan', 'days', 0, 'key'], message: /reference this day/i,
+    },
+  ];
+  async function call(name: 'validate_plan' | 'create_plan', proposal: Plan) {
+    const response = await request('/mcp', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${issued.value.access_token}`, 'Content-Type': 'application/json',
+        Accept: 'application/json, text/event-stream', 'MCP-Protocol-Version': '2025-11-25' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 42, method: 'tools/call', params: {
+        name, arguments: { plan: proposal, ...(name === 'create_plan' ? { operationId } : {}) },
+      } }),
+    });
+    const wire = await rpcJson(response);
+    assert.equal(response.status, 200, JSON.stringify(wire));
+    assert.ok(wire.result?.content?.[0]?.text, JSON.stringify(wire));
+    return { isError: wire.result.isError, body: JSON.parse(wire.result.content[0].text) };
+  }
+  for (const entry of cases) {
+    const result = await call('validate_plan', entry.plan);
+    assert.equal(result.isError, true);
+    assert.equal(result.body.error.code, 'invalid_input');
+    assert.equal(result.body.error.retrySameOperation, false);
+    assert.deepEqual(result.body.error.issues[0].path, entry.path);
+    assert.match(result.body.error.issues[0].message, entry.message);
+    assert.doesNotMatch(JSON.stringify(result.body), /TM-IMPORT-/);
+    if (entry.corrected) {
+      const corrected = await call('validate_plan', entry.corrected);
+      assert.equal(corrected.body.valid, true);
+      assert.notEqual(corrected.isError, true);
+    }
+  }
+  for (const proposal of [plan, mesocycle]) {
+    const result = await call('validate_plan', proposal);
+    assert.equal(result.body.valid, true);
+    assert.notEqual(result.isError, true);
+  }
+  const rejectedWrite = await call('create_plan', cases[1].plan);
+  assert.equal(rejectedWrite.body.error.code, 'invalid_input');
+  assert.equal(rejectedWrite.body.error.retrySameOperation, false);
+  assert.equal(rejectedWrite.body.error.operationId, operationId);
+  for (const name of ['Lost receipt', 'Unclassified failure']) {
+    const result = await call('create_plan', { ...plan, name });
+    assert.equal(result.isError, true);
+    assert.equal(result.body.error.code, 'unknown_outcome');
+    assert.equal(result.body.error.operationId, operationId);
+    assert.equal(result.body.error.retrySameOperation, true);
+    assert.equal(result.body.error.issues, undefined);
+    assert.doesNotMatch(JSON.stringify(result.body), /private/);
+  }
 });
 test('CSV tables preserve nested/null/multiline/versioned values and download tickets fail closed',async()=>{
  const document={schemaVersion:1,format:'traeningsmester-training',sourceAccountId:owner,snapshot:{id:other,capturedAt:'2026-11-15T12:00:00Z',basis:'postgres-statement-snapshot'},units:{weight:'kg',duration:'s',distance:'m'},timeZone:'UTC',tables:Object.fromEntries(tableNames.map(name=>[name,name==='sets'?[{id:owner,notes:'æ,ø\n"quote"',weight:null,metric:{version:1,value:0.25}}]:[]]))};

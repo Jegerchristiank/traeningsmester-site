@@ -7,6 +7,7 @@ import { body, failure, json, type Request, type Response } from './_lib/mcp/htt
 import { db } from './_lib/mcp/database.js';
 import { cookieSign } from './_lib/mcp/crypto.js';
 import { parseCsvArchive } from './_lib/mcp/transfer-files.js';
+import { planValidationIssue } from './_lib/mcp/plan-validation-errors.js';
 import { randomUUID } from 'node:crypto';
 export const config = { api: { bodyParser: false }, maxDuration: 60 };
 export default async function mcp(req: Request, res: Response) {
@@ -58,8 +59,14 @@ export default async function mcp(req: Request, res: Response) {
           return { content: [{ type: 'text', text: JSON.stringify(value) }], structuredContent: value };
         } catch (error) {
           const e = error as { code?: string }; const codes: Record<string, string> = { '42501': 'access_denied', '22023': 'invalid_input', '22P02': 'invalid_input', '40001': 'stale_revision', '55006': 'session_busy', 'P0002': 'not_found', '57014': 'unknown_outcome', '55P03': 'operation_busy' };
-          const code = codes[e.code || ''] || 'unknown_outcome'; console.info(JSON.stringify({ operation: tool.name, outcome: code, correlationId, durationMs: Date.now() - started }));
-          return { isError: true, content: [{ type: 'text', text: JSON.stringify({ schemaVersion: 1, error: { code, correlationId, operationId: 'operationId' in input ? input.operationId : undefined, retrySameOperation: code === 'unknown_outcome' || code === 'operation_busy' } }) }] };
+          const issue = planValidationIssue(tool.name, input, error);
+          const code = issue ? 'invalid_input' : codes[e.code || ''] || 'unknown_outcome';
+          console.info(JSON.stringify({ operation: tool.name, outcome: code, correlationId, durationMs: Date.now() - started }));
+          return { isError: true, content: [{ type: 'text', text: JSON.stringify({ schemaVersion: 1, error: {
+            code, correlationId, operationId: 'operationId' in input ? input.operationId : undefined,
+            retrySameOperation: code === 'unknown_outcome' || code === 'operation_busy',
+            ...(issue ? { issues: [issue] } : {}),
+          } }) }] };
         }
       });
     }
