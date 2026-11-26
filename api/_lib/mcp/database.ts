@@ -5,10 +5,19 @@ import { config } from './config.js';
 
 let pool: Pool | undefined;
 const context = new AsyncLocalStorage<{client:PoolClient;tail:Promise<unknown>}>();
+export function databaseConnectionUrl(value: string): URL {
+  const url = new URL(value);
+  if (!url.username.split('.')[0].startsWith('tm_mcp_')) throw new Error('MCP_REQUIRES_DEDICATED_DATABASE_ROLE');
+  // Use transaction pooling so idle serverless instances do not pin database sessions.
+  if (url.hostname.endsWith('.pooler.supabase.com') && (!url.port || url.port === '5432')) {
+    url.port = '6543';
+  }
+  return url;
+}
+
 function database() {
   if (!pool) {
-    const url = new URL(config().databaseUrl);
-    if (!url.username.split('.')[0].startsWith('tm_mcp_')) throw new Error('MCP_REQUIRES_DEDICATED_DATABASE_ROLE');
+    const url = databaseConnectionUrl(config().databaseUrl);
     pool = new Pool({ connectionString: url.toString(), max: 3, idleTimeoutMillis: 10_000, connectionTimeoutMillis: 5_000,
       ssl: url.hostname === '127.0.0.1' || url.hostname === 'localhost' ? false : { rejectUnauthorized: true, ...(config().databaseCa?{ca:config().databaseCa}:{}) },
       statement_timeout: 20_000, application_name: 'traeningsmester-mcp' });
@@ -33,6 +42,7 @@ export async function serialized<T>(key: string, action: () => Promise<T>): Prom
   try {
     await client.query('begin');
     await client.query("set local lock_timeout = '3s'");
+    await client.query("set local statement_timeout = '20s'");
     await client.query('select pg_advisory_xact_lock(hashtextextended($1, 27119))', [key]);
     const transaction={client,tail:Promise.resolve() as Promise<unknown>};
     const value = await context.run(transaction, action);
