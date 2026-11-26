@@ -2,6 +2,18 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 
 test.use({ browserName: "webkit", reducedMotion: "reduce" });
 
+// Expected dialogue and timing for the 35-second bench film.
+const workoutCaptions = [
+  [0.57, 1.758, "Hvad løftede jeg sidst?"],
+  [3.657, 4.916, "Jeg åbner mit program."],
+  [9.137, 12.182, "Sidst var det 60 kg.\n8 gentagelser."],
+  [12.357, 15.055, "I dag er det 62,5 kg."],
+  [16.103, 17.41, "Sættet er gemt."],
+  [18.453, 20.989, "Så starter de to minutters pause."],
+  [24.563, 27.977, "Næste gang åbner jeg Tidligere.\nDer står dagens sæt."],
+  [30.537, 33.011, "Træningsmester. Få besked om adgang."],
+] as const;
+
 async function isolateFilm(page: Page, baseURL: string) {
   const origin = new URL(baseURL).origin;
   await page.route("**/*", (route) => {
@@ -9,6 +21,44 @@ async function isolateFilm(page: Page, baseURL: string) {
     return url.origin === origin && !url.pathname.startsWith("/api/")
       ? route.continue()
       : route.abort();
+  });
+}
+
+async function expectPlayingCaptionAtPlayhead(film: Locator) {
+  const sample = () => film.evaluate((video: HTMLVideoElement, captions) => {
+    const track = video.textTracks[0];
+    const time = video.currentTime;
+    // WebKit can update activeCues just after a cue boundary.
+    const expected = captions.find(([start, end]) => start + 0.3 <= time && time < end - 0.1);
+    const active = Array.from(track.activeCues ?? [], (cue) => [
+      cue.startTime, cue.endTime, (cue as VTTCue).text,
+    ] as const);
+    const [cue] = active;
+    return {
+      mode: track.mode,
+      paused: video.paused,
+      // WebVTT times have millisecond precision. WebKit can expose 0.570 as
+      // 0.5700000000000001 through the native TextTrack API.
+      matchesPlayhead: !!expected && active.length === 1 &&
+        Math.round(expected[0] * 1000) === Math.round(cue[0] * 1000) &&
+        Math.round(expected[1] * 1000) === Math.round(cue[1] * 1000) &&
+        expected[2] === cue[2],
+      time,
+      expected,
+      active,
+    };
+  }, workoutCaptions);
+
+  let observed: Awaited<ReturnType<typeof sample>> | undefined;
+  await expect.poll(async () => {
+    observed = await sample();
+    return observed.expected !== undefined;
+  }, { timeout: 10_000 }).toBe(true);
+  // Judge the first suitable sample so a later correct cue cannot mask a mismatch.
+  expect(observed, `Caption sample: ${JSON.stringify(observed)}`).toMatchObject({
+    mode: "showing",
+    paused: false,
+    matchesPlayhead: true,
   });
 }
 
@@ -64,40 +114,61 @@ test("the title and play control stay inside the photograph above the credits", 
 test("the inline player can switch Danish captions off and on during playback", async ({ page, baseURL }, info) => {
   await isolateFilm(page, baseURL!);
   await page.goto("/");
+  const film = page.locator("#workout-film");
+  await film.evaluate((video: HTMLVideoElement, introEnd) => {
+    const element = video.querySelector("track")!;
+    const track = element.track;
+    const observe = () => {
+      if (video.paused) return;
+      const time = video.currentTime;
+      const cue = track.activeCues?.[0] as VTTCue | undefined;
+      if (!cue && time < introEnd) return;
+      video.dataset.introCaption = JSON.stringify({
+        text: cue?.text ?? null,
+        startMs: cue ? Math.round(cue.startTime * 1000) : null,
+        mode: track.mode,
+        atPlayhead: !!cue && cue.startTime <= time && time < cue.endTime,
+        time,
+        readyState: element.readyState,
+      });
+      track.removeEventListener("cuechange", observe);
+      video.removeEventListener("timeupdate", observe);
+    };
+    track.addEventListener("cuechange", observe);
+    video.addEventListener("timeupdate", observe);
+  }, workoutCaptions[0][1]);
   const play = page.getByRole("link", { name: /^Se bænkpresfilmen/ });
   if (info.project.name === "mobile") await play.tap();
   else await play.click();
 
-  const film = page.locator("#workout-film");
   const toggle = page.getByRole("button", { name: "Danske undertekster", exact: true });
-  const captions = () => film.evaluate((el: HTMLVideoElement) => {
-    const track = el.textTracks[0];
-    return {
-      mode: track.mode,
-      paused: el.paused,
-      text: (track.activeCues?.[0] as VTTCue | undefined)?.text,
-    };
-  });
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
   await expect(toggle).toHaveText(/\bTil\b/);
-  await expect.poll(captions).toEqual({
+  await expect.poll(() => film.evaluate((video: HTMLVideoElement) =>
+    video.dataset.introCaption,
+  ), { timeout: 15_000 }).toBeDefined();
+  const intro = await film.evaluate((video: HTMLVideoElement) =>
+    JSON.parse(video.dataset.introCaption!),
+  );
+  expect(intro).toMatchObject({
+    text: workoutCaptions[0][2],
+    startMs: 570,
     mode: "showing",
-    paused: false,
-    text: "Hvad løftede jeg sidst?",
+    atPlayhead: true,
   });
   await toggle.focus();
   await page.keyboard.press("Space");
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
-  await expect.poll(captions).toEqual({ mode: "disabled", paused: false, text: undefined });
+  await expect.poll(() => film.evaluate((video: HTMLVideoElement) => ({
+    mode: video.textTracks[0].mode,
+    paused: video.paused,
+    active: video.textTracks[0].activeCues?.length ?? 0,
+  }))).toEqual({ mode: "disabled", paused: false, active: 0 });
 
   if (info.project.name === "mobile") await toggle.tap();
   else await toggle.click();
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
-  await expect.poll(captions).toEqual({
-    mode: "showing",
-    paused: false,
-    text: "Jeg åbner mit program.",
-  });
+  await expectPlayingCaptionAtPlayhead(film);
 });
 
 test("the default captions show the bench values as numbers below the product detail", async ({ page, baseURL }, info) => {
@@ -225,8 +296,6 @@ test("retrying a failed caption download leaves playback running and captions of
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
   await expect(toggle).toHaveText(/\bTil\b/);
-  await expect.poll(() => film.evaluate((el: HTMLVideoElement) =>
-    (el.textTracks[0].activeCues?.[0] as VTTCue | undefined)?.text,
-  )).toMatch(/Hvad løftede jeg sidst\?|Jeg åbner mit program\./);
+  await expectPlayingCaptionAtPlayhead(film);
   expect(captionRequests).toHaveLength(3);
 });

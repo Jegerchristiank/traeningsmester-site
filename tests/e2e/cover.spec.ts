@@ -31,6 +31,31 @@ async function isolateWorkoutFilm(page: Page, baseURL: string) {
   });
 }
 
+async function observeFirstPlayingCaption(page: Page) {
+  await page.locator("#workout-film").evaluate((video: HTMLVideoElement) => {
+    const element = video.querySelector("track")!;
+    const track = element.track;
+    const observe = () => {
+      if (video.paused) return;
+      const time = video.currentTime;
+      const cue = track.activeCues?.[0] as VTTCue | undefined;
+      if (!cue && time < 1.758) return;
+      video.dataset.firstPlayingCaption = JSON.stringify({
+        text: cue?.text ?? null,
+        startMs: cue ? Math.round(cue.startTime * 1000) : null,
+        mode: track.mode,
+        atPlayhead: !!cue && cue.startTime <= time && time < cue.endTime,
+        time,
+        readyState: element.readyState,
+      });
+      track.removeEventListener("cuechange", observe);
+      video.removeEventListener("timeupdate", observe);
+    };
+    track.addEventListener("cuechange", observe);
+    video.addEventListener("timeupdate", observe);
+  });
+}
+
 async function expectPlayingWorkoutFilm(page: Page, mobile: boolean) {
   const film = page.locator("#workout-film");
   await expect.poll(() => film.evaluate((el: HTMLVideoElement) =>
@@ -72,12 +97,22 @@ async function expectPlayingWorkoutFilm(page: Page, mobile: boolean) {
     state: el.readyState,
     mode: el.track.mode,
     cues: el.track.cues?.length,
-    firstLine: (el.track.cues?.[0] as VTTCue | undefined)?.text,
   }))).toEqual({
     state: 2,
     mode: "showing",
     cues: 8,
-    firstLine: "Hvad løftede jeg sidst?",
+  });
+  await expect.poll(() => film.evaluate((video: HTMLVideoElement) =>
+    video.dataset.firstPlayingCaption,
+  ), { timeout: 15_000 }).toBeDefined();
+  const firstCaption = await film.evaluate((video: HTMLVideoElement) =>
+    JSON.parse(video.dataset.firstPlayingCaption!),
+  );
+  expect(firstCaption).toMatchObject({
+    text: "Hvad løftede jeg sidst?",
+    startMs: 570,
+    mode: "showing",
+    atPlayhead: true,
   });
 }
 
@@ -275,6 +310,7 @@ test("the hero starts the narrated bench film from one ordinary link activation"
   await expect(trigger).toHaveAttribute("href", "#traeningsforloeb");
   await expect(trigger).not.toHaveAttribute("aria-haspopup", "dialog");
   await expect(trigger).toBeInViewport();
+  await observeFirstPlayingCaption(page);
   if (info.project.name === "mobile") await trigger.tap();
   else {
     await trigger.focus();
@@ -320,6 +356,7 @@ test("a direct film link shows the poster until a deliberate play and offers the
   await expect(play).toHaveAttribute("href", /\/baenkpres-(bred|hoej)\.mp4$/);
   await expect(play).toBeInViewport();
   await page.screenshot({ path: info.outputPath("bench-film-poster.png") });
+  await observeFirstPlayingCaption(page);
   await play.click();
   await expectPlayingWorkoutFilm(page, info.project.name === "mobile");
   await film.evaluate((el: HTMLVideoElement) => el.pause());
@@ -361,6 +398,7 @@ test("a failed workout film fetch returns focus to the poster retry", async ({
   expect(Math.abs(await page.evaluate(() => scrollY) - startScroll)).toBeLessThanOrEqual(1);
 
   await page.unroute(workoutMovie, failMovie);
+  await observeFirstPlayingCaption(page);
   if (isMobile) await retry.tap();
   else await page.keyboard.press("Enter");
   await expectPlayingWorkoutFilm(page, isMobile);
