@@ -18,6 +18,8 @@
 
 Den låste retning er et levende træningsark: varm hvid, mørk tekst, appens blå #0759C7. Store tætte overskrifter og tabulære træningstal. Asymmetrisk desktop; mobil prioriterer tekst og tilmelding før produktforløbet. Autentiske produktrekonstruktioner er tydeligt mærket som eksempeldata. Ingen påstand om konverteringsløft.
 
+Diagrammer, illustrationer og informationsvisualiseringer følger [Visualisering på Træningsmesters site](visualization.md).
+
 Heron bruges kun som konceptreference for samme objekt gennem flere tilstande; Podium for sammenhængende billedovergange. Ingen kode, identitet eller opfundet produktadfærd overføres. Paywall-reference bidrager fokuseret foto, tæt type og klart handlingslag, ingen priser. Top-web-design-corpus: Sebastian Wittigs responsive recomposition tilpasses en enkelt læserækkefølge; roterende headlines, komplekse menuer og ekstra præferencekontroller udelades. Ingen katalog-mikro-UX tilføjes.
 
 ## Arbejdsgrundlag
