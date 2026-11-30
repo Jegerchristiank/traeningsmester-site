@@ -51,10 +51,15 @@ export default function BenchSetRow({
   }
 
   return (
-    <li className="bench-row" data-state={state}>
+    <li
+      className="bench-row"
+      data-state={state}
+      aria-current={active ? "step" : undefined}
+    >
       <div className="bench-row-grid">
-        <span className="bench-number" aria-label={`Sæt ${number}`}>
+        <span className="bench-number">
           {number}
+          {active && <small className="bench-next-label">Næste</small>}
         </span>
         <div className="bench-stepper">
           <button

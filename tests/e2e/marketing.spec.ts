@@ -214,6 +214,9 @@ test("the local bench demo records a set, rests and carries it into the next wor
   });
   await page.goto("/#dit-saet");
   await expect(page).toHaveTitle(/Træningsmester/);
+  const filmExample = page.getByRole("region", { name: "Bænkpres i filmen" });
+  await expect(filmExample).toHaveAccessibleDescription("Eksempeldata");
+  await expect(filmExample.getByText("Eksempeldata", { exact: true })).toBeVisible();
   const story = page.locator("#baenkpres-log");
   await expect(story.getByRole("heading", { name: "Bænkpres med stang.", exact: true })).toBeVisible();
   await expect(story).toContainText("Eksempeltræning");
@@ -225,6 +228,10 @@ test("the local bench demo records a set, rests and carries it into the next wor
   await expect(story.getByRole("button", { name: "Få besked om adgang", exact: true })).toHaveCount(0);
   await expect(story.getByRole("button", { name: /^Marker sæt [123] som udført$/ })).toHaveCount(3);
 
+  const sets = story.getByRole("list", { name: "Arbejdssæt for bænkpres" }).getByRole("listitem");
+  await expect(sets.nth(0)).toHaveAttribute("aria-current", "step");
+  await expect(sets.nth(0).getByText("Næste", { exact: true })).toBeVisible();
+
   const weight = story.getByRole("textbox", { name: "Vægt for sæt 1", exact: true });
   const reps = story.getByRole("textbox", { name: "Gentagelser for sæt 1", exact: true });
   await expect(reps).toHaveValue("8");
@@ -232,11 +239,13 @@ test("the local bench demo records a set, rests and carries it into the next wor
   await reps.fill("8");
   await story.getByRole("button", { name: "Marker sæt 1 som udført", exact: true }).click();
   await expect(story.getByRole("button", { name: "Fjern udført for sæt 1", exact: true })).toBeVisible();
+  await expect(sets.nth(0)).not.toHaveAttribute("aria-current", "step");
+  await expect(sets.nth(1)).toHaveAttribute("aria-current", "step");
   await expect(weight).toHaveValue("62,5");
   await expect(story.getByRole("textbox", { name: "Vægt for sæt 2", exact: true })).toHaveValue("60");
   const cancelRest = story.getByRole("button", { name: "Annuller pausetid mellem sæt", exact: true });
   await expect(cancelRest).toBeVisible();
-  await expect(story.getByText("Pausetid mellem sæt", { exact: true })).toBeVisible();
+  await expect(story.getByRole("timer", { name: "Pausetid mellem sæt" })).toBeVisible();
   await story.screenshot({ path: `/tmp/tm-site-evidence/bench-${testInfo.project.name}-rest.png` });
   await cancelRest.click();
   await expect(cancelRest).toBeHidden();

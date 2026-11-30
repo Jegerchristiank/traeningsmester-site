@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
+  benchRestSeconds,
   formatWeight,
   useBenchSession,
   type BenchHistory,
@@ -13,6 +14,11 @@ const dateFormat = new Intl.DateTimeFormat("da-DK", {
   month: "long",
   year: "numeric",
 });
+
+function formatRestTime(seconds: number) {
+  const minutes = Math.floor(seconds / 60);
+  return `${minutes}:${String(seconds % 60).padStart(2, "0")}`;
+}
 
 function dateGroups(history: BenchHistory[]) {
   const groups = new Map<string, BenchHistory["sets"]>();
@@ -112,7 +118,7 @@ function ExercisePlate({
         </div>
         <div id={resting ? undefined : "din-pause"}>
           <dt>Pause</dt>
-          <dd>2:00</dd>
+          <dd>{formatRestTime(benchRestSeconds)}</dd>
         </div>
       </dl>
     </div>
@@ -282,7 +288,11 @@ export default function WorkoutStory({
                   <span>Kg</span>
                   <span>Udført</span>
                 </div>
-                <ol className="bench-rows" aria-label="Arbejdssæt for bænkpres">
+                <ol
+                  className="bench-rows"
+                  role="list"
+                  aria-label="Arbejdssæt for bænkpres"
+                >
                   {session.rows.map((row, index) => (
                     <BenchSetRow
                       key={index}
@@ -307,13 +317,10 @@ export default function WorkoutStory({
                         src={product + "saetpause.webp"}
                         alt=""
                       />
-                      <div>
-                        <span>Pausetid mellem sæt</span>
-                        <strong role="timer">
-                          {Math.floor(remaining / 60)
-                            .toString()
-                            .padStart(2, "0")}
-                          :{(remaining % 60).toString().padStart(2, "0")}
+                      <div className="bench-rest-copy">
+                        <span id="bench-rest-label">Pausetid mellem sæt</span>
+                        <strong role="timer" aria-labelledby="bench-rest-label">
+                          {formatRestTime(remaining).padStart(5, "0")}
                         </strong>
                       </div>
                       <button
@@ -322,13 +329,31 @@ export default function WorkoutStory({
                         aria-label="Annuller pausetid mellem sæt"
                         onClick={skipRest}
                       >
-                        −
+                        <svg
+                          aria-hidden="true"
+                          width="20"
+                          height="20"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                        >
+                          <path d="m18 6-12 12M6 6l12 12" />
+                        </svg>
                       </button>
-                      <div className="bench-rest-track" aria-hidden="true">
-                        <span
-                          style={{ width: `${(remaining / 120) * 100}%` }}
+                      <svg
+                        className="bench-rest-track"
+                        viewBox={`0 0 ${benchRestSeconds} 4`}
+                        preserveAspectRatio="none"
+                        aria-hidden="true"
+                      >
+                        <rect
+                          width={Math.min(remaining, benchRestSeconds)}
+                          height="4"
+                          fill="currentColor"
                         />
-                      </div>
+                      </svg>
                     </div>
                   ) : (
                     <p className="bench-hint">
@@ -379,7 +404,7 @@ export default function WorkoutStory({
               </div>
               <div>
                 <dt>Pause</dt>
-                <dd>2:00</dd>
+                <dd>{formatRestTime(benchRestSeconds)}</dd>
               </div>
             </dl>
             <p>

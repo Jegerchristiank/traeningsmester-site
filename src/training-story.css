@@ -364,6 +364,11 @@
   letter-spacing: -0.035em;
   text-wrap: balance;
 }
+.film-transition-source {
+  margin-block-start: 0.25rem;
+  color: var(--tm-muted);
+  font-size: 0.9rem;
+}
 .film-transition-log {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

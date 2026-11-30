@@ -161,8 +161,14 @@ function FilmTransition() {
     <section
       className="film-transition"
       aria-labelledby="film-transition-title"
+      aria-describedby="film-transition-source"
     >
-      <h2 id="film-transition-title">Bænkpres i filmen</h2>
+      <div>
+        <h2 id="film-transition-title">Bænkpres i filmen</h2>
+        <p className="film-transition-source" id="film-transition-source">
+          Eksempeldata
+        </p>
+      </div>
       <dl className="film-transition-log">
         <div>
           <dt>Sidste gang</dt>

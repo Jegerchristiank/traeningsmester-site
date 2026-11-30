@@ -31,7 +31,7 @@ type Action =
   | { type: "nextWorkout" };
 
 const storageKey = "tm:bench-example:v1";
-const restDuration = 120_000;
+export const benchRestSeconds = 120;
 const plan = { weight: 60, reps: 8 };
 
 export const formatWeight = (weight: number) =>
@@ -168,7 +168,7 @@ export function updateBenchSession(
     return {
       ...session,
       rows,
-      restUntil: now + restDuration,
+      restUntil: now + benchRestSeconds * 1000,
       restIndex: action.index,
     };
   }
